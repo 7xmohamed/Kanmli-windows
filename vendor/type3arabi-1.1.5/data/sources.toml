@@ -1,0 +1,442 @@
+# Dataset registry — the ONLY place that decides what data may be used and how (AGENTS.md R14, ADR-0010).
+# DATASETS.md is generated from this file: `uv run t3ap datasets-md` (tools/pipeline).
+#
+# The shipped model (type3arabi.dat) is licensed CC BY-NC-SA 4.0; the code is Apache-2.0.
+#
+# status:
+#   approved        may shape the shipped model for the listed roles (license compatible with CC BY-NC-SA 4.0)
+#   provisional     license unstated but published for public use; clearance requested; the Owner accepted
+#                   using it in releases until the rights holder answers (O14, ADR-0011). Needs
+#                   license_family = "unknown" (=> model CC BY-NC-SA), `asked` and a notes line saying when
+#                   clearance was requested. On a decline: status = "blocked", rebuild, ship the new model;
+#                   `t3ap --exclude-provisional pairs` rebuilds without every provisional source.
+#   internal        license unstated; clearance requested; `--mode internal` builds only
+#   eval-only       evaluation reports only (never training, never tuning)
+#   owner-decision  treated as eval-only until the Owner records a decision in STATUS.md
+#   blocked         never downloaded (incompatible license, unavailable, or superseded)
+# roles: lexicon | lm | charlm | diac | rules | tuning | eval | reference
+# license_family (approved sources): permissive (CC0/MIT/BSD/Apache/ODC-By/CC BY) | nc (CC BY-NC, CC BY-NC-SA)
+#   `t3ap --exclude-nc all` rebuilds without every `nc` source (ADR-0010 exit path).
+# Never in the model: CC BY-SA, ODbL, NoDerivatives, research-only, paid (LDC). Those may be eval-only.
+# Permission emails: kept privately in docs/evidence/licenses/<id>.* (gitignored: personal data); record
+#   "Permission granted <date> by <name>: <terms>" in notes, set license, license_family, status = "approved".
+
+[[source]]
+id = "fineweb2"
+name = "FineWeb-2 (HuggingFaceFW/fineweb-2), Arabic-script subsets"
+url = "https://huggingface.co/datasets/HuggingFaceFW/fineweb-2"
+kind = "mono_arabic"
+dialects = ["MSA", "LEV", "EGY", "GLF", "IRQ", "MAG"]
+license = "ODC-By-1.0 (also subject to Common Crawl terms of use)"
+status = "approved"
+roles = ["lexicon", "lm", "charlm", "diac"]
+notes = "Subsets: arb_Arab, arz_Arab, apc_Arab, ajp_Arab, afb_Arab, ars_Arab, acq_Arab, acm_Arab, ary_Arab, arq_Arab, aeb_Arab, ayl_Arab, apd_Arab (use those that exist). Attribution in NOTICE.md."
+license_family = "permissive"
+
+[[source]]
+id = "golden"
+name = "Type3arabi golden set (native-speaker typing, docs/04 §8)"
+url = "internal"
+kind = "parallel"
+dialects = ["MSA", "LEV", "EGY", "GLF", "IRQ", "MAG"]
+license = "CC0-1.0 (contributor agreement)"
+status = "approved"
+roles = ["rules", "tuning", "eval"]
+notes = "dev split: rules+tuning; *.test.tsv: eval only."
+license_family = "permissive"
+
+[[source]]
+id = "talafha-jordanian"
+name = "Arabizi-Arabic parallel corpus, Jordanian (Talafha, Abu Ammar, Al-Ayyoub 2021, 'Atar')"
+url = "https://github.com/bashartalafha/Arabizi-Transliteration"
+kind = "parallel"
+dialects = ["LEV"]
+license = "unstated (published for public use with a citation request; no license text)"
+status = "provisional"
+license_family = "unknown"
+asked = "permission requested 2026-09-24 (email to the authors)"
+roles = ["rules", "tuning", "eval"]
+citation = "Bashar Talafha, Analle Abu Ammar and Mahmoud Al-Ayyoub. Atar: Attention-based LSTM for Arabizi Transliteration. International Journal of Electrical and Computer Engineering (IJECE), June 2021."
+attribution = "Bashar Talafha, Analle Abu Ammar, Mahmoud Al-Ayyoub (2021)"
+notes = "Clearance requested 2026-09-24 (email to authors). Owner decision O14 (2026-09-25, ADR-0011): used in releases until the authors answer; on a decline, remove it and rebuild with --exclude-provisional. ~25k pairs, native-speaker checked; single most valuable LEV resource. Split 80/10/10 train/dev/test; test held out."
+
+[[source]]
+id = "arbml-arabizi"
+name = "arbml/Arabizi_Transliteration"
+url = "https://huggingface.co/datasets/arbml/Arabizi_Transliteration"
+kind = "parallel"
+dialects = ["EGY"]
+license = "unstated (check dataset card and upstream origin)"
+status = "eval-only"
+roles = ["rules", "tuning", "eval"]
+citation = "ARBML. Arabizi Transliteration Dataset. Hugging Face Datasets (arbml/Arabizi_Transliteration)."
+attribution = "ARBML Project"
+notes = "DUPLICATE (checked 2026-09-23): byte-identical mirror of talafha-jordanian (21,499 pairs), and the data is Jordanian (LEV), not Egyptian. Not fetched; talafha-jordanian is used instead."
+
+[[source]]
+id = "akhanafer-levantine"
+name = "akhanafer/arabic-to-arabizi"
+url = "https://huggingface.co/datasets/akhanafer/arabic-to-arabizi"
+kind = "parallel"
+dialects = ["LEV"]
+license = "CC-BY-4.0 (dataset card YAML `license: cc-by-4.0`, added 2026-09-26; verified 2026-12-03)"
+status = "approved"
+license_family = "permissive"
+roles = ["rules", "tuning", "eval"]
+citation = "Ali Khanafer. Arabic to Arabizi Dataset. Hugging Face Datasets (akhanafer/arabic-to-arabizi)."
+attribution = "Ali Khanafer"
+notes = "433 pairs (Lebanese). Permission granted 2026-09-26 by the author in HF discussion #2 (public: 'feel free to use the dataset as you please'); he added a CC BY 4.0 license and README to the card the same day. Was provisional (O14, ADR-0011) until 2026-12-03. Fields: arabizi, arabic. Split 80/10/10 train/dev/test; test held out."
+
+[[source]]
+id = "elkababi-darija"
+name = "elkababi2/Darija-Text-Ar-Arabizi"
+url = "https://huggingface.co/datasets/elkababi2/Darija-Text-Ar-Arabizi"
+kind = "parallel"
+dialects = ["MAG"]
+license = "unstated (check dataset card)"
+status = "blocked"
+roles = []
+citation = "Elkababi. Darija-Text-Ar-Arabizi Dataset. Hugging Face Datasets (elkababi2/Darija-Text-Ar-Arabizi)."
+attribution = "Elkababi"
+notes = "SUPERSEDED 2026-09-24: a re-spelled revision of DODa sentences/sentences.csv (upstream CC BY-NC 4.0); DODa is used directly, since keeping both would put the same sentences in train and test. Was: Fields: darija_Latn, darija_Arab_new. Split 80/10/10 train/dev/test; test held out."
+
+[[source]]
+id = "atlasia-atam"
+name = "atlasia/ATAM (Arabizi-to-Arabic mapping, derived from DODa)"
+url = "https://huggingface.co/datasets/atlasia/ATAM"
+kind = "parallel"
+dialects = ["MAG"]
+license = "inherits DODa: CC-BY-NC-4.0"
+status = "blocked"
+roles = []
+citation = "Atlasia. ATAM: Arabizi-to-Arabic Mapping. Hugging Face Datasets (atlasia/ATAM), derived from DODa."
+attribution = "Atlasia / DODa contributors"
+notes = "Superseded by doda (its upstream). Word-level Darija pairs incl. 8=ه, 9=ق, capital emphatics. UNAVAILABLE 2026-09-23: dataset is gated/private on the hub."
+
+[[source]]
+id = "doda"
+name = "Darija Open Dataset (DODa)"
+url = "https://github.com/darija-open-dataset/dataset"
+kind = "parallel"
+dialects = ["MAG"]
+license = "CC-BY-NC-4.0 (repository LICENSE, verified 2026-09-24)"
+status = "approved"
+roles = ["rules", "tuning", "eval"]
+citation = "Darija Open Dataset (DODa). A Collaborative Open-Source Dataset for the Moroccan Darija Dialect."
+attribution = "DODa team"
+notes = "Used: sentences/sentences.csv (~48.8k human sentence pairs) + syntactic/semantic word lists (Latin spelling variants n1..n6 -> darija_ar). DODa-500K synthetic rows are NOT used. Split by the Arabic side. Darija lexicon with Latin and Arabic spellings. Split 80/10/10 train/dev/test; test held out."
+license_family = "nc"
+
+[[source]]
+id = "arabizikit"
+name = "ArabiziKit library, rule tables and benchmark code"
+url = "https://github.com/rb2625/arabizi-kit"
+kind = "reference"
+dialects = ["MSA", "LEV", "EGY", "GLF", "MAG"]
+license = "MIT"
+status = "approved"
+roles = ["reference"]
+notes = "Reference for context rules (2 as qaf vs hamza, final a as ة/ا, Maghrebi 9=ق, doubled consonants). Adapt ideas with attribution; its corpus (rabeeeehh/arabizi-kit-corpus) is LLM-annotated and listed separately."
+license_family = "permissive"
+
+[[source]]
+id = "arabizikit-corpus"
+name = "rabeeeehh/arabizi-kit-corpus (LLM-annotated Arabizi sentences)"
+url = "https://huggingface.co/datasets/rabeeeehh/arabizi-kit-corpus"
+kind = "parallel"
+dialects = ["MSA", "LEV", "EGY", "GLF", "MAG"]
+license = "MIT (dataset card, verified 2026-09-24)"
+status = "approved"
+roles = ["rules", "tuning", "eval"]
+citation = "Rabeeh. ArabiziKit Corpus: LLM-Annotated Arabizi Sentences. Hugging Face Datasets (rabeeeehh/arabizi-kit-corpus)."
+attribution = "Rabeeh / ArabiziKit"
+notes = "Small (355 sentences), LLM references with low agreement. Split 80/10/10 train/dev/test; test held out."
+license_family = "permissive"
+
+[[source]]
+id = "nilechat-arabizi-egy"
+name = "UBC-NLP/nilechat-arabizi-egy (synthetic Arabizi)"
+url = "https://huggingface.co/datasets/UBC-NLP/nilechat-arabizi-egy"
+kind = "mono_arabizi"
+dialects = ["EGY"]
+license = "CC-BY-NC-4.0 (dataset card, verified 2026-09-24)"
+status = "approved"
+roles = ["rules"]
+citation = "UBC-NLP. NileChat Arabizi-EGY: Synthetic Arabizi Transliterations. Hugging Face Datasets (UBC-NLP/nilechat-arabizi-egy)."
+attribution = "UBC-NLP"
+notes = "NOT parallel (checked 2026-09-24): rows are either synthetic Arabizi or Arabic text, unlinked (552k EGY Arabizi docs). Input for self-training (docs/04 §6.4, M6). Gated: access granted to the Owner's HF account; the build PC needs `uv run hf auth login`."
+license_family = "nc"
+
+[[source]]
+id = "arabizi-dataset-v2"
+name = "Mohamedd123321/Arabizi-dataset-v2 (monolingual Arabizi)"
+url = "https://huggingface.co/datasets/Mohamedd123321/Arabizi-dataset-v2"
+kind = "mono_arabizi"
+dialects = ["EGY", "LEV"]
+license = "check dataset card"
+status = "internal"
+roles = ["rules", "eval"]
+citation = "Mohamedd123321. Arabizi-dataset-v2: Monolingual Arabizi Corpus. Hugging Face Datasets (Mohamedd123321/Arabizi-dataset-v2)."
+attribution = "Mohamedd123321"
+notes = "Candidate for self-training (docs/04 §6.4). UNAVAILABLE 2026-09-23: dataset removed or private."
+
+[[source]]
+id = "senzi"
+name = "SenZi — Lebanese Arabizi sentiment lexicon and corpus"
+url = "https://github.com/NNLP-IL/Arabic-Resources"
+kind = "mono_arabizi"
+dialects = ["LEV"]
+license = "unstated"
+status = "eval-only"
+roles = ["eval"]
+notes = "Primary download requires request / not openly available on Project RBZ; retained as eval-only."
+
+[[source]]
+id = "maknuune"
+name = "Maknuune — Palestinian Arabic lexicon (diacritized, phonological transcriptions)"
+url = "https://github.com/NNLP-IL/Arabic-Resources"
+kind = "lexicon"
+dialects = ["LEV"]
+license = "CC-BY-SA-4.0"
+status = "eval-only"
+roles = ["eval"]
+citation = "Maknuune: Palestinian Arabic Lexicon with Phonological Transcriptions. NNLP-IL / Maknuune Project."
+attribution = "Maknuune Project"
+notes = "CC BY-SA cannot enter a CC BY-NC-SA model (ADR-0010): eval only. Excellent for LEV vocalizations (DIAC). CC BY-SA sources require release data build clearance or CC BY-SA."
+
+[[source]]
+id = "tashkeela"
+name = "Tashkeela — Arabic vocalized texts (Zerrouki & Balla 2017)"
+url = "https://sourceforge.net/projects/tashkeela/"
+kind = "diacritized"
+dialects = ["MSA"]
+license = "conflicting: article CC-BY-4.0; SourceForge/Kaggle list GPL-2"
+status = "internal"
+roles = ["diac"]
+citation = "Taha Zerrouki and Amar Balla. Tashkeela: Novel Text Corpus for Arabic Vocalization. SourceForge (2017)."
+attribution = "Taha Zerrouki, Amar Balla"
+notes = "Not used. If the CC BY 4.0 of the article is confirmed by the authors -> approved/permissive. 75M vocalized words, mostly classical. Statistics only (DIAC variants), never redistribute text."
+
+[[source]]
+id = "wikipedia-ar"
+name = "Arabic + Egyptian Arabic Wikipedia dumps"
+url = "https://dumps.wikimedia.org/"
+kind = "mono_arabic"
+dialects = ["MSA", "EGY"]
+license = "CC-BY-SA-4.0"
+status = "blocked"
+roles = []
+citation = "Wikimedia Foundation. Arabic Wikipedia and Egyptian Arabic Wikipedia Database Dumps."
+attribution = "Wikipedia contributors"
+notes = "CC BY-SA cannot enter a CC BY-NC-SA model (ADR-0010); FineWeb-2 covers the same ground. Word-frequency statistics only. CC BY-SA sources require release data build clearance or CC BY-SA."
+
+[[source]]
+id = "bolt-egy"
+name = "BOLT Egyptian Arabic SMS/Chat and Transliteration (LDC2017T07)"
+url = "https://catalog.ldc.upenn.edu/LDC2017T07"
+kind = "parallel"
+dialects = ["EGY"]
+license = "LDC license (paid, non-redistributable)"
+status = "blocked"
+roles = []
+notes = "Used by Al-Badrashiny 2014 / Shazal 2020. Only if the Owner buys a commercial LDC license."
+
+[[source]]
+id = "madar"
+name = "MADAR parallel dialect corpus (25 cities)"
+url = "https://camel.abudhabi.nyu.edu/madar-parallel-corpus/"
+kind = "mono_arabic"
+dialects = ["LEV", "EGY", "GLF", "IRQ", "MAG", "MSA"]
+license = "research license"
+status = "blocked"
+roles = []
+notes = "Research-only; do not use for anything shipped."
+
+[[source]]
+id = "maren-docs"
+name = "Microsoft Maren public usage documentation (digit table, abbreviations)"
+url = "https://www.ujca.cz/resources/ime/maren"
+kind = "reference"
+dialects = ["EGY", "GLF", "LEV"]
+license = "facts from public documentation"
+status = "approved"
+roles = ["reference"]
+notes = "Digit mappings (3'=غ, 6'=ظ, 7'=خ, 8=ق, 9=ص, 4=غ) and abbreviation ideas (ISA→إن شاء الله, S3→سلام عليكم). No code or data copied."
+license_family = "permissive"
+
+[[source]]
+id = "synthetic-llm"
+name = "Offline LLM-generated Arabizi spellings (docs/04 §9)"
+url = "internal"
+kind = "parallel"
+dialects = ["MSA", "LEV", "EGY", "GLF", "IRQ", "MAG"]
+license = "owned output (verify provider terms at generation time)"
+status = "owner-decision"
+roles = ["rules"]
+notes = "Only after Owner approval + budget; weight 0.3; never used in eval."
+
+[[source]]
+id = "tarc"
+name = "TArC — Tunisian Arabish Corpus (Gugliotta & Dinarelli)"
+url = "https://github.com/eligugliotta/tarc"
+kind = "parallel"
+dialects = ["MAG"]
+license = "CC-BY-NC-SA-4.0 (README, verified 2026-09-24)"
+license_family = "nc"
+status = "approved"
+roles = ["rules", "tuning", "eval"]
+citation = "Elisa Gugliotta and Marco Dinarelli. TArC: Incrementally and Semi-Automatically Collecting a Tunisian Arabish Corpus. LREC 2020."
+attribution = "Elisa Gugliotta, Marco Dinarelli"
+notes = "tarc.tsv: ~4.8k sentences / 31.5k Arabizi tokens with CODA Arabic spelling (token-aligned; `foreign` tokens dropped). Split by sentence."
+
+[[source]]
+id = "nilechat-arabizi-mor"
+name = "UBC-NLP/nilechat-arabizi-mor (synthetic Moroccan Arabizi)"
+url = "https://huggingface.co/datasets/UBC-NLP/nilechat-arabizi-mor"
+kind = "mono_arabizi"
+dialects = ["MAG"]
+license = "CC-BY-NC-4.0 (dataset card, verified 2026-09-24)"
+license_family = "nc"
+status = "approved"
+roles = ["rules"]
+citation = "UBC-NLP. NileChat Arabizi-MOR. Hugging Face Datasets (UBC-NLP/nilechat-arabizi-mor)."
+attribution = "UBC-NLP"
+notes = "NOT parallel (checked 2026-09-24): rows are either synthetic Arabizi or Arabic text, unlinked (1.40M MOR Arabizi docs). Input for self-training (docs/04 §6.4, M6). Gated: access granted to the Owner's HF account; the build PC needs `uv run hf auth login`."
+
+[[source]]
+id = "darija-arabizi-mt"
+name = "ilias-brh/english-darija-arabizi-sentence-pairs (Moroccan Arabizi, no Arabic script)"
+url = "https://huggingface.co/datasets/ilias-brh/english-darija-arabizi-sentence-pairs"
+kind = "mono_arabizi"
+dialects = ["MAG"]
+license = "CC-BY-NC-SA-4.0 (dataset card, verified 2026-09-24)"
+license_family = "nc"
+status = "approved"
+roles = ["rules"]
+citation = "ilias-brh. English-Darija Arabizi sentence pairs. Hugging Face Datasets."
+attribution = "ilias-brh"
+notes = "~280k Arabizi sentences (English side unused). Candidate for self-training (docs/04 §6.4, M6); no fetcher yet."
+
+[[source]]
+id = "romanized-arabic-5d"
+name = "VARabiziLex + VARabiziCues (Keleg et al., Findings of EMNLP 2026; arXiv 2608.02555)"
+url = "https://huggingface.co/collections/VARabi/romanized-arabic-across-dialects"
+kind = "parallel"
+dialects = ["MAG", "EGY", "LEV"]
+license = "unstated for the data (HF cards VARabi/VARabiziLex and VARabi/VARabiziCues have no license; GitHub AMR-KELEG/arabizi-across-dialects has no LICENSE; CC BY 4.0 covers only the arXiv article). Checked 2026-12-03."
+status = "eval-only"
+roles = ["eval"]
+citation = "Amr Keleg, Ahmed Amine Ben Abdallah, Taha Yassine, Chadi Helwe, Imane Guellil, Nedjma Ousidhoum. Romanized Arabic Across Dialects: Views, Usage Patterns, and Linguistic Variation. Findings of EMNLP 2026."
+attribution = "Keleg et al. (2026)"
+notes = "RELEASED 2026-11-13 without a data license. VARabiziLex: ~210 Arabic words (~40 per dialect: Algerian, Egyptian, Lebanese, Moroccan, Tunisian) x ~21 human Arabizi spellings each; VARabiziCues: 189 Arabic sentences with several human transliterations. The only human EGY Arabizi data found so far (~1k EGY spellings) — ideal as a cross-dialect eval set. NOT fetched: unlicensed. Owner action: ask the authors for CC BY 4.0 (as with akhanafer); then approved/permissive (rules+eval, keep a test split)."
+
+[[source]]
+id = "shami-corpus"
+name = "Shami Dialect Corpus (SDC): Levantine social-media/blog text (Abu Kwaik et al., LREC 2018)"
+url = "https://github.com/GU-CLASP/shami-corpus"
+kind = "mono_arabic"
+dialects = ["LEV"]
+license = "Apache-2.0 (repository LICENSE; the LREC 2018 paper points to this repository as the corpus release). Verified 2026-12-03."
+status = "approved"
+license_family = "permissive"
+roles = ["lexicon", "lm", "charlm"]
+citation = "Kathrein Abu Kwaik, Motaz Saad, Stergios Chatzikyriakidis, Simon Dobnik. Shami: A Corpus of Levantine Arabic Dialects. LREC 2018."
+attribution = "Kathrein Abu Kwaik, Motaz Saad, Stergios Chatzikyriakidis, Simon Dobnik (University of Gothenburg, CLASP)"
+notes = "Data/{syrian,Palestinian,jordinian,Lebanees}.txt, 66k sentences, 0.92M tokens after normalize; chat register (tweets, blogs, forums), MSA removed by native speakers. Caveat: texts were collected from Twitter/blogs (like web crawls, the authors' license covers the compilation); statistics only, never redistributed. Measured 2026-12-03 together with ufal-north-levantine: LEV held-out +0.6 top-1 (docs/research/data-sources-2026-12.md). Fetched by `t3ap fetch` (the four Data/*.txt files at the commit of 2018-02-13, SHA-256 pinned in fetch.py) and normalized with FineWeb-2 LEV text; in the shipped model since data_version 2026120301 (1.1.5)."
+
+[[source]]
+id = "ufal-north-levantine"
+name = "UFAL Parallel Corpus of North Levantine 1.0 (Sellat, Zemánek et al., Charles University)"
+url = "http://hdl.handle.net/11234/1-5033"
+kind = "mono_arabic"
+dialects = ["LEV"]
+license = "CC-BY-NC-SA-4.0 (LINDAT record dc.rights, verified 2026-12-03)"
+status = "approved"
+license_family = "nc"
+roles = ["lexicon", "lm", "charlm"]
+citation = "Hashem Sellat, Petr Zemánek et al. UFAL Parallel Corpus of North Levantine 1.0. LINDAT/CLARIAH-CZ digital library, Charles University, http://hdl.handle.net/11234/1-5033 (full author list: see the record)."
+attribution = "ÚFAL, Charles University (Welcome project)"
+notes = "apc.txt only: 120.6k OpenSubtitles sentences manually translated (MSA -> North Levantine, Syrian/Lebanese) by native speakers; ~0.7M tokens; conversational register. The other language files are not used. Fetched from the same-license HF mirror FrancophonIA/UFAL_Parallel_Corpus_of_North_Levantine_1.0 (apc.txt, sha256 3201e606...409d); canonical source is the LINDAT handle. Fetched by `t3ap fetch` (SHA-256 pinned) and normalized with FineWeb-2 LEV text; in the shipped model since data_version 2026120301 (1.1.5)."
+
+[[source]]
+id = "aradice"
+name = "AraDiCE (QCRI): Egyptian and Levantine post-edited translations of LLM benchmarks"
+url = "https://huggingface.co/collections/QCRI/aradice-6727765839bf89aa78e9f132"
+kind = "mono_arabic"
+dialects = ["EGY", "LEV"]
+license = "CC-BY-NC-SA-4.0 (dataset cards QCRI/AraDiCE, AraDICE-ArabicMMLU-egy/-lev, -PIQA, -WinoGrande, -TruthfulQA; verified 2026-12-03)"
+status = "approved"
+license_family = "nc"
+roles = ["lm"]
+citation = "QCRI. AraDiCE: Benchmarks for Dialectal and Cultural Capabilities in LLMs (see the dataset cards for the paper citation)."
+attribution = "QCRI"
+notes = "Candidate, not fetched: tens of thousands of human post-edited EGY/LEV sentences, but exam/benchmark register (lower value for chat typing than shami/ufal). Check each subset card before use."
+
+[[source]]
+id = "masc"
+name = "MASC — Massive Arabic Speech Corpus (Al-Fetyani et al., IEEE SLT 2022): transcripts only"
+url = "https://ieee-dataport.org/open-access/massive-arabic-speech-corpus-masc"
+kind = "mono_arabic"
+dialects = ["MSA", "EGY", "LEV", "GLF", "IRQ", "MAG"]
+license = "CC-BY-4.0 (IEEE DataPort page, verified 2026-12-03; one HF mirror wrongly tags CC BY-NC)"
+status = "approved"
+license_family = "permissive"
+roles = ["lm"]
+notes = "Candidate, not fetched: 1,000 h from 700+ YouTube channels with a per-video dialect field; training transcripts are YouTube subtitles (noisy), dev/test manually transcribed. Archive is 169 GB (audio); a text-only extraction is needed. Mostly MSA; useful for spoken-register GLF/IRQ text if the dialect field holds up."
+
+[[source]]
+id = "daved-arabizi-lexicon"
+name = "Daved-Andreh/arabizi data/lexicon.json (hand-curated Arabic -> Arabizi spellings)"
+url = "https://github.com/Daved-Andreh/arabizi"
+kind = "lexicon"
+dialects = ["LEV", "GLF", "EGY"]
+license = "MIT (repository LICENSE, 'Copyright (c) 2026 arabizi contributors'; verified 2026-12-03)"
+status = "approved"
+license_family = "permissive"
+roles = ["reference"]
+attribution = "arabizi contributors (Daved-Andreh/arabizi)"
+notes = "~620 words (mostly Lebanese) with 1,681 spellings, incl. Lebanese final -e = ة (sene = سنة). Tried as extra LEV rule pairs 2026-12-03: LEV held-out -0.5 top-1 (Jordanian test favors final -e = ي), so NOT used for rules; reference only. Provenance of the list (hand-written vs generated) not documented."
+
+[[source]]
+id = "narabizi-ud"
+name = "UD Maghrebi Arabic-French Arabizi treebank (NArabizi, Seddah et al. 2020)"
+url = "https://github.com/UniversalDependencies/UD_Maghrebi_Arabic_French-Arabizi"
+kind = "mono_arabizi"
+dialects = ["MAG"]
+license = "CC-BY-SA-4.0 (LICENSE.txt, verified 2026-12-03)"
+status = "eval-only"
+roles = ["eval"]
+notes = "Algerian Arabizi with French glosses; no Arabic-script transliteration, so it cannot score our output directly. CC BY-SA cannot enter the model (ADR-0010)."
+
+[[source]]
+id = "opensubtitles-frequencywords"
+name = "hermitdave/FrequencyWords, Arabic (OpenSubtitles 2018 word frequencies)"
+url = "https://github.com/hermitdave/FrequencyWords"
+kind = "mono_arabic"
+dialects = ["MSA", "LEV", "EGY"]
+license = "repo MIT, but the word lists are derived from OpenSubtitles and documented downstream as CC BY-SA 4.0"
+status = "blocked"
+roles = []
+notes = "Conversational-register frequencies (what the everyday-word misses need), but CC BY-SA cannot enter the model. ufal-north-levantine gives LEV subtitle-register text under CC BY-NC-SA instead."
+
+[[source]]
+id = "franco-arabic-transliterator"
+name = "AMR-KELEG/Franco-Arabic-Transliterator (rule-based, with lexicon)"
+url = "https://github.com/AMR-KELEG/Franco-Arabic-Transliterator"
+kind = "reference"
+dialects = ["EGY"]
+license = "GPL-3.0 (repository LICENSE, verified 2026-12-03)"
+status = "blocked"
+roles = []
+notes = "GPL code and data (6 MB lexicon, HFST rules): neither code nor tables may be copied (R11/R14)."
+
+[[source]]
+id = "iraqi-dialect-corpus-factlogic"
+name = "factlogic/iraqi-arabic-dialect-corpus-v2"
+url = "https://huggingface.co/datasets/factlogic/iraqi-arabic-dialect-corpus-v2"
+kind = "mono_arabic"
+dialects = ["IRQ"]
+license = "CC-BY-NC-4.0 for the compilation only; per-row licenses: 97% YouTube comments / Telegram messages (not openly licensed), 23.5k FineWeb-2 paragraphs, 243 CC BY rows (verified 2026-12-03)"
+status = "blocked"
+roles = []
+notes = "The usable part (FineWeb-2 acm_Arab) is already in fineweb2. The rest is platform content without an open license."

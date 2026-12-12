@@ -1,0 +1,5 @@
+module KanmliCore {
+    header "kanmli.h"
+    link "kanmli_core"
+    export *
+}

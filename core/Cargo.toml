@@ -1,0 +1,24 @@
+[package]
+name = "kanmli-core"
+description = "C API over the vendored Type3arabi engine for the Kanmli macOS input method"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+t3a-engine = { path = "../vendor/type3arabi-1.1.5/crates/t3a-engine" }
+t3a-data = { path = "../vendor/type3arabi-1.1.5/crates/t3a-data", features = ["mmap"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"   # every entry point catches panics: nothing may unwind into Swift
+debug = 1
+
+[profile.dev]
+panic = "unwind"

@@ -1,0 +1,83 @@
+# Kanmli overrides: transliteration rows applied AFTER the trained rules of the data file.
+# Same columns as mappings.tsv. For each row's (latin chunk, positions, dialects) they replace the rows
+# that would otherwise resolve there (trained or seed); other positions and dialects keep theirs.
+# A chunk the data file does not know (dd, ss, ldd …) is simply added. Each group is normalized.
+# These encode spelling conventions (not answers to test words); see vendor/README.md.
+latin	arabic	weight	pos	dialects	flags	note
+# 1. Moroccan Darija keeps the article ال in writing (lkhedma = الخدمة, lbar7 = البارح), but many words
+#    really start with ل (lben = لبن, lsan = لسان). Upstream's Maghrebi rows prefer ل 0.60; Kanmli
+#    makes the two readings equal and lets the words' own frequencies decide (0.70 for the article, tried
+#    first, gave البين for lben and السن for lsan).
+l	ال	0.50	I	MAG	ARTICLE	article
+l	ل	0.50	I	MAG	ARTICLE	preposition l- and words in l
+# 2. The article before a sun letter is written as a doubled first letter: ddar = الدار, ssou9 = السوق.
+#    A doubled first letter is more often the article than a doubled consonant (ddi = دّي), hence ~2:1.
+tt	الت	0.50	I	MAG	ARTICLE,GEM	ttriq = الطريق is rarer than الت
+tt	الط	0.15	I	MAG	ARTICLE,GEM	
+tt	ت	0.35	I	MAG	GEM	plain gemination
+dd	الد	0.55	I	MAG	ARTICLE,GEM	
+dd	الض	0.10	I	MAG	ARTICLE,GEM	ddaw = الضو
+dd	د	0.35	I	MAG	GEM	
+rr	الر	0.65	I	MAG	ARTICLE,GEM	
+rr	ر	0.35	I	MAG	GEM	
+zz	الز	0.65	I	MAG	ARTICLE,GEM	
+zz	ز	0.35	I	MAG	GEM	
+ss	الس	0.50	I	MAG	ARTICLE,GEM	
+ss	الص	0.15	I	MAG	ARTICLE,GEM	ssba7 = الصباح
+ss	س	0.35	I	MAG	GEM	
+nn	الن	0.65	I	MAG	ARTICLE,GEM	
+nn	ن	0.35	I	MAG	GEM	
+chch	الش	0.65	I	MAG	ARTICLE,GEM	chchems = الشمس
+chch	ش	0.35	I	MAG	GEM	
+# 3. The preposition l- before the article: l + ال = لل (lddar = للدار, lssou9 = للسوق, llkhedma = للخدمة).
+ltt	للت	0.80	I	MAG	ARTICLE	
+ltt	لت	0.20	I	MAG	GEM	
+ldd	للد	0.80	I	MAG	ARTICLE	
+ldd	لد	0.20	I	MAG	GEM	
+lrr	للر	0.80	I	MAG	ARTICLE	
+lrr	لر	0.20	I	MAG	GEM	
+lzz	للز	0.80	I	MAG	ARTICLE	
+lzz	لز	0.20	I	MAG	GEM	
+lss	للس	0.80	I	MAG	ARTICLE	
+lss	لس	0.20	I	MAG	GEM	
+lnn	للن	0.80	I	MAG	ARTICLE	
+lnn	لن	0.20	I	MAG	GEM	
+# 4. Standard Arabic typed in full: a final -a is often a case ending (not written), ة or ى.
+a	ا	0.42	F	MSA	VOWEL	
+a	ة	0.22	F	MSA	VOWEL	7ukuma = حكومة
+a	ى	0.16	F	MSA	VOWEL	mata = متى
+a	ε	0.12	F	MSA	VOWEL	7aluka = حالك, adhhaba = أذهب
+a	ه	0.08	F	MSA	VOWEL	
+# 5. Medial hamza takes its seat from the neighbouring vowel (u → ؤ, i → ئ): su2al = سؤال,
+#    mas2ul = مسؤول, bi2r = بئر, su2il = سئل. New chunks; all dialects.
+u2	ؤ	0.70	M	*	-	
+u2	أ	0.15	M	*	-	
+u2	ئ	0.15	M	*	-	
+2u	ؤو	0.45	M	*	-	
+2u	ؤ	0.30	M	*	-	
+2u	ئو	0.15	M	*	-	
+2u	ءو	0.10	M	*	-	
+i2	ئ	0.80	M	*	-	
+i2	يء	0.20	M	*	-	
+2i	ئ	0.55	M	*	-	
+2i	ئي	0.45	M	*	-	
+# 6a. Darija word-final -a is very often the feminine ة (kayna = كاينة, mzyana = مزيانة); ا stays first
+#     (daba = دابا, fiha = فيها).
+a	ا	0.55	F	MAG	VOWEL	
+a	ة	0.37	F	MAG	VOWEL	
+a	ى	0.04	F	MAG	VOWEL	
+a	ه	0.03	F	MAG	VOWEL	
+a	ε	0.01	F	MAG	VOWEL	
+# 6. Moroccan Arabizi writes a and ou/o/u between consonants mostly for long vowels (ا و) and e for the
+#    short one (left to the trained rows): bared = بارد, jar = جار, rjal = رجال. Kept moderate: standard
+#    Arabic typed in the Darija profile writes short vowels too (3amal = عمل), and stronger weights, or
+#    the same rule for i, cost standard words (sweep in results/accuracy.md).
+a	ا	0.60	M	MAG	VOWEL	
+a	ε	0.38	M	MAG	VOWEL	
+a	ع	0.02	M	MAG	VOWEL	
+u	و	0.50	M	MAG	VOWEL	
+u	ε	0.50	M	MAG	VOWEL	
+# 7. The verbal prefix ka- (kan-, kat-, kay-) is written without alef: kanbghi = كنبغي, kat3ref = كتعرف.
+#    كا stays reachable through k + a (kayn = كاين).
+ka	ك	0.85	I	MAG	-	
+ka	كا	0.15	I	MAG	VOWEL	

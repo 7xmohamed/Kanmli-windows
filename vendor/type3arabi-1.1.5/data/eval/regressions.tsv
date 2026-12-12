@@ -1,0 +1,25 @@
+# Every fixed accuracy bug adds a row here (AGENTS.md R18). Same columns as smoke.tsv.
+arabizi	expected	dialect	note
+oktob	أكتب	LEV	2026-09-23 Owner: hamza spelling from MSA orthography (was أكتوب, then اكتب)
+ekhtibar	اختبار	LEV	2026-09-23 Owner: word was missing (963-word fixture lexicon)
+ikhtibar	اختبار	LEV	2026-09-23 lexicon coverage
+ana	أنا	LEV	2026-09-23 final-position rules were bypassed (was أن)
+7ilo	حلو	LEV	2026-09-23 final o
+yalla	يلا	LEV	2026-09-23 gemination in the lexicon lattice (was يالله)
+3allam	علم	MSA	2026-09-23 gemination in the lexicon lattice
+sallam	سلم|سلام	LEV	2026-09-23 gemination in the lexicon lattice (both readings are common)
+a7mad	أحمد	LEV	2026-09-23 hamza spelling from MSA orthography
+ahlan	أهلا	LEV	2026-09-23 hamza + tanween
+allah	الله	*	sacred word styling (compared on base form)
+7'	خ	LEV	2026-12 user feedback: 7' alone showed حظ/حض first (apostrophe read as ظ/ض)
+7'alas	خلاص|خلص	LEV	2026-12 apostrophe after a digit binds to it
+3'ali	غالي	LEV	2026-12 apostrophe after a digit binds to it
+d'	ض	LEV	2026-12 user feedback: d' had no rule (showed دع)
+d'aif	ضيف	LEV	2026-12 d' = ض
+D	ض	LEV	2026-12 user feedback: a capital D at word start was always د
+Sout	صوت	MAG	2026-12 word-initial capital emphatic (docs/03 §3 step 2a)
+Tayeb	طيب	LEV	2026-12 word-initial capital emphatic
+thalj	ثلج	LEV	2026-12 th read as ث, not ت + ه
+su'al	سؤال	MSA	2026-12 lone apostrophe = hamza on a seat (trained table had ض/ظ/ل)
+mas'oul	مسؤول	MSA	2026-12 s' may be s + hamza
+ra'is	رئيس	MSA	2026-12 hamza seat ئ

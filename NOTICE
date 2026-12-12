@@ -1,0 +1,20 @@
+Kanmli
+Copyright 2026 Kanmli contributors
+
+Kanmli's own code is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes the Type3arabi engine, version 1.1.5 (https://github.com/ArabSeven/type3arabi),
+Copyright 2026 Hassan Obaida and Type3arabi contributors, licensed under the Apache License, Version 2.0.
+Its source is in vendor/type3arabi-1.1.5, with its own LICENSE, NOTICE.md, COPYRIGHT.md and DATASETS.md.
+Kanmli changed that source: every change is in vendor/patches/kanmli-engine.patch (a unified diff
+against the unmodified 1.1.5 release) and is described in vendor/README.md.
+
+The language model type3arabi.dat is not part of this repository. scripts/fetch-model.sh downloads it,
+and the app contains it. It is the Type3arabi language model, Copyright 2026 Hassan Obaida, licensed
+under the Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License
+(CC BY-NC-SA 4.0, https://creativecommons.org/licenses/by-nc-sa/4.0/). Credit: Type3arabi.
+It may be used for non-commercial purposes only. It is included unchanged. The datasets it was learned
+from, and their licences, are listed in vendor/type3arabi-1.1.5/NOTICE.md and DATASETS.md.
+
+Because the app contains the model, a Kanmli app (as built or released) may be used and shared for
+non-commercial purposes only.

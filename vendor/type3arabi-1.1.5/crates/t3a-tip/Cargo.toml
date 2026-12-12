@@ -1,0 +1,51 @@
+[package]
+name = "t3a-tip"
+description = "Type3arabi TSF Text Input Processor (in-proc COM DLL, Windows)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "t3a_tip"
+# cdylib = the TIP DLL; rlib lets the portable modules (ids, keyrouter) be unit-tested on any OS.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+t3a-engine = { workspace = true }
+t3a-data = { workspace = true, features = ["mmap"] }
+
+[target.'cfg(windows)'.dependencies]
+t3a-ui = { workspace = true }
+t3a-paths = { workspace = true }
+# ADR-0002: exact pin; add features explicitly as M1 needs them.
+windows = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_System_Com",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_Kernel",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Ole",
+  "Win32_System_Registry",
+  "Win32_System_Threading",
+  "Win32_System_Variant",
+  "Win32_Security",
+  "Win32_Security_Authorization",
+  "Win32_Graphics_Gdi",
+  "Win32_UI_TextServices",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Shell",
+  "Win32_UI_HiDpi",
+  "Win32_Globalization",
+] }
+windows-core = { workspace = true }
+
+[target.'cfg(windows)'.dev-dependencies]
+# imm32_harness: an IMM32 host (WM_IME_* + Imm* calls) like Avalonia, Qt 5, Java, SDL apps.
+windows = { workspace = true, features = ["Win32_UI_Input_Ime"] }
+
+[build-dependencies]
+# Windows resources: brand icon + VERSIONINFO (docs/07 §1; ledger docs/01 §8).
+embed-resource = "3"

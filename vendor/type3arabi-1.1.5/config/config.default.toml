@@ -1,0 +1,69 @@
+# Type3arabi user configuration — defaults (docs/13-config-schema.md).
+# Written by the Settings app to %LOCALAPPDATA%\Type3arabi\config.toml. Tests assert the engine's
+# built-in defaults equal this file.
+schema = 1
+
+[general]
+mode_toggle = "Ctrl+Space"
+mode_scope = "global"
+global_hotkey_enabled = true
+global_hotkey = "Ctrl+Alt+A"
+
+[typing]
+latin_layout = "auto"
+inline_preview = "arabic"
+candidates_per_page = 7
+predictive_completions = true
+article_joining = true
+reedit_backspace = true
+commit_on_focus_loss = "preview"
+latin_in_url_email = true
+
+[dialect]
+profile = "auto"
+seed_from_region = true
+
+[style]
+allah_form = "shadda"
+adverbial_tanween = true
+tanween_style = "on_alif"
+hamza = "standard"
+vowel_harakat = "light"
+arabic_punctuation = true
+numerals = "western"
+
+[learning]
+enabled = true
+sticky_last_choice = true
+
+[privacy]
+use_surrounding_text = true
+remove_stray_keyboards = true
+
+[appearance]
+theme = "system"
+font_family = "Segoe UI"
+font_size = 18
+footer_hints = "auto"
+show_dialect_badge = true
+tray_icon = true             # the ع / A mode icon and its menu in the taskbar (docs/05 §6)
+switch_icon = true           # the always-visible Type3arabi icon: one click to switch to it (docs/05 §6.2)
+
+[apps]
+excluded = []
+rtl_assist = false
+rtl_assist_classes = ["Edit", "RichEdit20W", "RICHEDIT50W"]
+
+[keys]
+# In-composition shortcuts: "Mod+Key" (Ctrl/Alt/Shift + Space/Enter/Tab/Esc/Backspace/a-z/0-9) or "none".
+commit_latin = "Shift+Space"
+open_tashkeel = "Tab"
+commit_harakat = "Ctrl+Enter"
+
+[shortcuts]
+# Custom typing shortcuts (overrides only). presets: ids of built-in presets (see docs/13).
+# letters: "latin=arabic" — a 1–4 character combination always read as these Arabic letters.
+# words: "latin=arabic text" — a typed word that offers this text first.
+presets = []
+letters = []
+words = []

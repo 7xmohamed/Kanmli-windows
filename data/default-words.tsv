@@ -1,0 +1,15 @@
+# Kanmli default word list: everyday words and names that come first when their spelling is typed.
+# It ships with the app as the lowest learned layer: the engine's own ranking, then this list, then a
+# base writing profile, then what each person picks or corrects (which always wins).
+#
+# One row per spelling, four columns separated by tabs:
+#   latin     the spelling as typed: one word (letters, the digits 2 3 5 6 7 8 9, ')
+#   arabic    the word in Arabic script, letters and harakat only (a two-word name such as عبد الله
+#             may have one space)
+#   kind      word or name
+#   dialects  where the row applies: MAG (Darija), MSA, EGY, LEV, GLF, IRQ, several separated by
+#             commas, or all
+# Two rows for the same spelling may not give different words for the same dialect.
+# The list is checked when the app is built (scripts/build.sh): a problem stops the build, with its line.
+# Lines starting with # are notes.
+latin	arabic	kind	dialects

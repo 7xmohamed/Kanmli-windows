@@ -1,0 +1,63 @@
+# Darija development list: 60 everyday words written for tuning (long vowels, short e, words that
+# start with ل, article words). Not taken from the other lists. Used for tuning with darija-182.tsv.
+latin	expected	note
+bared	بارد	long a
+9dim	قديم	long i
+twil	طويل	long i
+jar	جار	long a
+kbir	كبير	long i
+sghir	صغير	long i
+9rib	قريب	long i
+b3id	بعيد	long i
+jdid	جديد	long i
+9sir	قصير	long i
+zwin	زوين	long i
+mrid	مريض	long i
+ghali	غالي	long a
+rkhis	رخيص	long i
+khawi	خاوي	long a
+bab	باب	long a
+nas	ناس	long a
+ktab	كتاب	long a
+7lib	حليب	long i
+7mar	حمار	long a
+ghzal	غزال	long a
+sbitar	سبيطار	long i, a
+mdina	مدينة	long i
+7anout	حانوت	long a, ou
+tbib	طبيب	long i
+bnat	بنات	long a
+rjal	رجال	long a
+wlad	ولاد	long a
+fou9	فوق	long ou
+sokhon	سخون	short o, long o
+khobz	خبز	short o
+kteb	كتب	short e
+chreb	شرب	short e
+dreb	ضرب	short e
+bent	بنت	short e
+weld	ولد	short e
+derb	درب	short e
+seb3a	سبعة	short e
+tes3a	تسعة	short e
+lben	لبن	word in l
+lsan	لسان	word in l
+lbes	لبس	word in l
+l3eb	لعب	word in l
+lqa	لقى	word in l
+lyoum	اليوم	article
+l7em	اللحم	article
+lbit	البيت	article
+lmdina	المدينة	article
+lbab	الباب	article
+lkas	الكاس	article
+lbent	البنت	article
+lweld	الولد	article
+lghda	الغدا	article
+lflous	الفلوس	article
+lmakla	الماكلة	article
+ttomobil	الطوموبيل	doubled sun letter
+nnas	الناس	doubled sun letter
+ssbe7	الصباح|الصبح	doubled sun letter
+rrass	الراس	doubled sun letter
+lddar	للدار	l + article

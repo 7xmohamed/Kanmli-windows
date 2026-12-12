@@ -1,0 +1,7 @@
+# Build output and packages
+build/
+dist/
+# The language model: scripts/fetch-model.sh downloads it
+models/*.dat
+# macOS
+.DS_Store

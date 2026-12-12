@@ -1,0 +1,1622 @@
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/align.rs b/crates/t3a-engine/src/align.rs
+--- a/crates/t3a-engine/src/align.rs
++++ b/crates/t3a-engine/src/align.rs
+@@ -0,0 +1,248 @@
++//! Kanmli: align a typed Latin word with an Arabic word through the engine's own rules, and the
++//! user's spelling habits (personal rule counts learned from confirmed words) blended into the rule
++//! scores as a bounded prior.
++//!
++//! Habits are derived from the user's confirmed choices (explicit picks and corrections), so they are
++//! stored, evicted, exported, imported and wiped together with those choices: nothing else is kept.
++
++use crate::alphabet;
++use crate::dialect::Posterior;
++use crate::normalize::LatinBuffer;
++use crate::params::EngineParams;
++use crate::seed::{EffRule, SeedTables, POS_F, POS_I, POS_M};
++use std::collections::HashMap;
++
++/// One step of an alignment: a Latin chunk at a position set read as an Arabic chunk.
++#[derive(Clone, Debug, PartialEq)]
++pub struct AlignStep {
++    pub latin: Vec<char>,
++    pub pos: u8,
++    pub arabic: Vec<u8>,
++    pub lp: f32,
++}
++
++fn pos_set(start: usize, end: usize, n: usize) -> u8 {
++    let mut p = 0;
++    if start == 0 {
++        p |= POS_I;
++    }
++    if end == n {
++        p |= POS_F;
++    }
++    if p == 0 {
++        p = POS_M;
++    }
++    p
++}
++
++/// T3A codes with the hamza seat on alef folded (أ إ آ → ا): Arabizi does not encode it.
++fn fold_alef(codes: &[u8]) -> Vec<u8> {
++    let alef = alphabet::encode("ا").and_then(|v| v.first().copied());
++    let seats: Vec<u8> = ["أ", "إ", "آ"]
++        .iter()
++        .filter_map(|s| alphabet::encode(s).and_then(|v| v.first().copied()))
++        .collect();
++    codes
++        .iter()
++        .map(|c| match alef {
++            Some(a) if seats.contains(c) => a,
++            _ => *c,
++        })
++        .collect()
++}
++
++/// The best way the engine's rules read `latin` as `arabic` (marks ignored, hamza-on-alef folded).
++/// `None` when the rules cannot produce that word from that Latin.
++pub fn align(
++    seed: &SeedTables,
++    params: &EngineParams,
++    pi: &Posterior,
++    latin: &str,
++    arabic: &str,
++) -> Option<(Vec<AlignStep>, f32)> {
++    let mut buf = LatinBuffer::new();
++    buf.set(latin);
++    let syms: Vec<char> = buf.syms().to_vec();
++    let codes = fold_alef(&alphabet::encode(&crate::arabic::strip_marks(arabic))?);
++    let (n, m) = (syms.len(), codes.len());
++    if n == 0 || m == 0 || n > 32 || m > 40 {
++        return None;
++    }
++    // best[i][j]: (score, back (i, j), step)
++    let mut best: Vec<Vec<Option<(f32, usize, usize, AlignStep)>>> = vec![vec![None; m + 1]; n + 1];
++    let mut reach = vec![vec![false; m + 1]; n + 1];
++    reach[0][0] = true;
++    let mut score = vec![vec![f32::NEG_INFINITY; m + 1]; n + 1];
++    score[0][0] = 0.0;
++    for i in 0..n {
++        for j in 0..=m {
++            if !reach[i][j] {
++                continue;
++            }
++            for len in 1..=4.min(n - i) {
++                let chunk = &syms[i..i + len];
++                let pos = pos_set(i, i + len, n);
++                for r in crate::oov::rules_for(seed, params, pi, chunk, pos) {
++                    let a = fold_alef(&r.arabic);
++                    let end = j + a.len();
++                    if end > m || codes[j..end] != a[..] {
++                        continue;
++                    }
++                    let s = score[i][j] + r.lp;
++                    if s > score[i + len][end] {
++                        score[i + len][end] = s;
++                        reach[i + len][end] = true;
++                        best[i + len][end] = Some((
++                            s,
++                            i,
++                            j,
++                            AlignStep {
++                                latin: chunk.to_vec(),
++                                pos,
++                                arabic: r.arabic.clone(),
++                                lp: r.lp,
++                            },
++                        ));
++                    }
++                }
++            }
++        }
++    }
++    if !reach[n][m] {
++        return None;
++    }
++    let mut steps = Vec::new();
++    let (mut i, mut j) = (n, m);
++    while i > 0 {
++        let (_, pi_, pj, step) = best[i][j].clone()?;
++        steps.push(step);
++        i = pi_;
++        j = pj;
++    }
++    steps.reverse();
++    Some((steps, score[n][m]))
++}
++
++/// The steps of `fin` where the reading of a Latin span differs from `rejected`'s reading of that same
++/// span (both alignments of the same Latin): what the user changed. Steps both words read alike
++/// teach nothing about the user's habits and are left out.
++pub fn disagreements(fin: &[AlignStep], rejected: &[AlignStep]) -> Vec<AlignStep> {
++    let spans = |steps: &[AlignStep]| -> Vec<(usize, usize, Vec<u8>)> {
++        let mut at = 0;
++        steps
++            .iter()
++            .map(|s| {
++                let span = (at, at + s.latin.len(), s.arabic.clone());
++                at += s.latin.len();
++                span
++            })
++            .collect()
++    };
++    let r = spans(rejected);
++    spans(fin)
++        .into_iter()
++        .zip(fin.iter())
++        .filter(|((a, b, ar), _)| !r.iter().any(|(x, y, ra)| x == a && y == b && ra == ar))
++        .map(|(_, s)| s.clone())
++        .collect()
++}
++
++/// The user's spelling habits: weighted counts of (Latin chunk, position set) → Arabic chunk.
++#[derive(Clone, Debug, Default, PartialEq)]
++pub struct Habits {
++    counts: HashMap<(Vec<char>, u8), HashMap<Vec<u8>, f32>>,
++    /// Largest share of a chunk's probability the habits may take.
++    pub beta_max: f32,
++    /// Evidence (in counted alignments of that chunk) for which half of `beta_max` applies.
++    pub k: f32,
++}
++
++impl Habits {
++    pub fn new(beta_max: f32, k: f32) -> Self {
++        Self {
++            counts: HashMap::new(),
++            beta_max,
++            k,
++        }
++    }
++
++    pub fn is_empty(&self) -> bool {
++        self.counts.is_empty()
++    }
++
++    /// Count every step of an alignment with `weight`.
++    pub fn add(&mut self, steps: &[AlignStep], weight: f32) {
++        for s in steps {
++            *self
++                .counts
++                .entry((s.latin.clone(), s.pos))
++                .or_default()
++                .entry(s.arabic.clone())
++                .or_default() += weight;
++        }
++    }
++
++    /// Blend the habits of `chunk` at `pos` into `rules`: `p' = (1 − β)·p + β·q`, where `q` is the
++    /// habit distribution and `β = beta_max · N / (N + k)` grows with the evidence `N` but never
++    /// exceeds `beta_max`. Readings the rules do not have are not added.
++    pub fn blend(&self, chunk: &[char], pos: u8, rules: &mut [EffRule]) {
++        if self.counts.is_empty() {
++            return;
++        }
++        let Some(h) = self.counts.get(&(chunk.to_vec(), pos)) else {
++            return;
++        };
++        let total: f32 = h.values().sum();
++        if total <= 0.0 || self.beta_max <= 0.0 {
++            return;
++        }
++        let beta = self.beta_max * total / (total + self.k.max(1e-3));
++        for r in rules.iter_mut() {
++            let q = h.get(&r.arabic).copied().unwrap_or(0.0) / total;
++            let p = r.lp.exp();
++            r.lp = ((1.0 - beta) * p + beta * q).max(1e-9).ln();
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::dialect::{fixed_profile, Dialect};
++
++    #[test]
++    fn aligns_with_the_seed_rules() {
++        let seed = SeedTables::builtin();
++        let p = EngineParams::default();
++        let pi = fixed_profile(Dialect::Mag);
++        let (steps, _) = align(&seed, &p, &pi, "bared", "بارد").expect("alignment");
++        let a: Vec<String> = steps.iter().map(|s| alphabet::decode(&s.arabic)).collect();
++        assert_eq!(a.concat(), "بارد");
++        assert!(steps.iter().any(|s| s.latin == ['a'] && alphabet::decode(&s.arabic) == "ا"));
++        assert!(align(&seed, &p, &pi, "bared", "كتاب").is_none());
++        // Hamza on alef is not encoded by Arabizi.
++        assert!(align(&seed, &p, &pi, "ana", "أنا").is_some());
++    }
++
++    #[test]
++    fn blend_is_bounded() {
++        let seed = SeedTables::builtin();
++        let p = EngineParams::default();
++        let pi = fixed_profile(Dialect::Mag);
++        let mut h = Habits::new(0.3, 4.0);
++        for _ in 0..1000 {
++            let (steps, _) = align(&seed, &p, &pi, "bared", "بارد").unwrap();
++            h.add(&steps, 1.0);
++        }
++        let a = alphabet::encode("ا").unwrap();
++        let mut rules = vec![
++            EffRule { arabic: a.clone(), lp: 0.1f32.ln(), flags: 0 },
++            EffRule { arabic: Vec::new(), lp: 0.9f32.ln(), flags: 0 },
++        ];
++        h.blend(&['a'], POS_M, &mut rules);
++        let pa = rules[0].lp.exp();
++        let pe = rules[1].lp.exp();
++        assert!(pa > 0.1 && pa < 0.1 * 0.7 + 0.3 + 1e-4, "{pa}");
++        assert!(pe >= 0.9 * 0.7 - 1e-4, "{pe}");
++    }
++}
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/journal.rs b/crates/t3a-engine/src/journal.rs
+--- a/crates/t3a-engine/src/journal.rs
++++ b/crates/t3a-engine/src/journal.rs
+@@ -3,7 +3,8 @@
+ //! Fixed 128-byte binary record layout:
+ //!   magic      : u16 = 0x5433 ('T3')
+ //!   ver        : u8  = 1
+-//!   kind       : u8  (1 Choose, 2 Negative, 3 AddWord, 4 DeleteWord, 5 Dialect, 6 Wipe)
++//!   kind       : u8  (1 Choose, 2 Negative, 3 AddWord, 4 DeleteWord, 5 Dialect, 6 Wipe;
++//!                      Kanmli: 7 Weak, 8 Confirm, 9 Forget)
+ //!   ts         : u32 (Unix timestamp seconds)
+ //!   latin_len  : u8  (≤ 32)
+ //!   arabic_len : u8  (≤ 84)
+@@ -21,6 +22,17 @@
+ pub const KIND_DELETE_WORD: u8 = 4;
+ pub const KIND_DIALECT: u8 = 5;
+ pub const KIND_WIPE: u8 = 6;
++/// Kanmli: a plain Space on the top candidate. Weak evidence: a small score bonus, never sticky.
++pub const KIND_WEAK: u8 = 7;
++/// Kanmli: an explicit pick or a correction of the final word. Applied like `KIND_CHOOSE`.
++pub const KIND_CONFIRM: u8 = 8;
++/// Kanmli: forget one learned choice (`latin` → `arabic`) and the negative evidence of that key.
++pub const KIND_FORGET: u8 = 9;
++
++/// The kinds that carry learning (export, import).
++pub fn is_learning_kind(kind: u8) -> bool {
++    matches!(kind, KIND_CHOOSE | KIND_NEGATIVE | KIND_WEAK | KIND_CONFIRM | KIND_FORGET)
++}
+ 
+ #[repr(C)]
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/learning_file.rs b/crates/t3a-engine/src/learning_file.rs
+--- a/crates/t3a-engine/src/learning_file.rs
++++ b/crates/t3a-engine/src/learning_file.rs
+@@ -11,7 +11,9 @@
+ //! The records are the journal's own format, so an import is replayed exactly like a commit and every
+ //! running app picks it up by tailing the journal (no restart needed).
+ 
+-use crate::journal::{JournalRecord, KIND_CHOOSE, KIND_NEGATIVE, KIND_WIPE, RECORD_SIZE};
++use crate::journal::{JournalRecord, KIND_WIPE, RECORD_SIZE};
++#[cfg(test)]
++use crate::journal::{KIND_CHOOSE, KIND_NEGATIVE};
+ 
+ pub const MAGIC: &[u8; 8] = b"T3LEARN\0";
+ pub const VERSION: u32 = 1;
+@@ -40,7 +42,7 @@
+         };
+         match rec.kind {
+             KIND_WIPE => out.clear(),
+-            KIND_CHOOSE | KIND_NEGATIVE => out.push(rec),
++            k if crate::journal::is_learning_kind(k) => out.push(rec),
+             _ => {}
+         }
+     }
+@@ -92,7 +94,7 @@
+         let mut buf = [0u8; RECORD_SIZE];
+         buf.copy_from_slice(chunk);
+         if let Some(rec) = JournalRecord::from_bytes(&buf) {
+-            if matches!(rec.kind, KIND_CHOOSE | KIND_NEGATIVE)
++            if crate::journal::is_learning_kind(rec.kind)
+                 && rec.latin_str().is_some()
+                 && rec.arabic_str().is_some()
+             {
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/lib.rs b/crates/t3a-engine/src/lib.rs
+--- a/crates/t3a-engine/src/lib.rs
++++ b/crates/t3a-engine/src/lib.rs
+@@ -14,6 +14,7 @@
+ //! assert_eq!(s.candidates().items[0].text, "حبيبي");
+ //! ```
+ 
++pub mod align;
+ pub mod alphabet;
+ pub mod arabic;
+ pub mod charlm;
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/oov.rs b/crates/t3a-engine/src/oov.rs
+--- a/crates/t3a-engine/src/oov.rs
++++ b/crates/t3a-engine/src/oov.rs
+@@ -74,7 +74,7 @@
+ }
+ 
+ /// Rules for `chunk` at a position set, including generic gemination (docs/03 §4.3).
+-fn rules_for(
++pub(crate) fn rules_for(
+     seed: &SeedTables,
+     params: &EngineParams,
+     pi: &Posterior,
+@@ -85,7 +85,8 @@
+     let k = chunk.len();
+     let half = k / 2;
+     let doubled = k.is_multiple_of(2) && k >= 2 && chunk[..half] == chunk[half..];
+-    if doubled && chunk[..half].iter().all(|&c| !is_vowel_sym(c) && c != '\'') {
++    // Kanmli: override rows list the plain doubled reading themselves.
++    if doubled && !seed.has_override(chunk, pos) && chunk[..half].iter().all(|&c| !is_vowel_sym(c) && c != '\'') {
+         let single = &chunk[..half];
+         if half == 1 || seed.has_chunk(single) {
+             for r in seed.effective(single, pos, pi) {
+@@ -151,6 +152,7 @@
+         sc.rules(chunk, params.p_gem).unwrap_or_else(|| {
+             let mut r = rules_for(seed, params, pi, chunk, pos);
+             crate::segment::filter_lone_apostrophe(chunk, &mut r);
++            sc.habits().blend(chunk, pos, &mut r); // Kanmli: the user's spelling habits
+             r
+         })
+     };
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/params.rs b/crates/t3a-engine/src/params.rs
+--- a/crates/t3a-engine/src/params.rs
++++ b/crates/t3a-engine/src/params.rs
+@@ -43,6 +43,12 @@
+     pub oov_lead_margin: f32,
+     /// A seed reading never scores below `seed_floor · P_seed` (docs/03 §4.7). 0 = off.
+     pub seed_floor: f32,
++    /// Kanmli: dialect-distinct prior. With a fixed profile (its dialect has π ≥ 0.5), a lexicon word
++    /// gets `distinct_bonus · clamp(lp[d] − max_{other} lp, 0, distinct_cap)` added to its LM log-prob:
++    /// words typical of the profile's dialect (Darija والو, لاباس) beat words shared with or typical of
++    /// other varieties. 0 = off (upstream behaviour); Kanmli uses 0.25 (measured, vendor/README.md).
++    pub distinct_bonus: f32,
++    pub distinct_cap: f32,
+ }
+ 
+ impl Default for EngineParams {
+@@ -79,6 +85,8 @@
+             p_digraph_split: 0.5,
+             oov_lead_margin: 9.0,
+             seed_floor: 0.25,
++            distinct_bonus: 0.25,
++            distinct_cap: 3.0,
+         }
+     }
+ }
+@@ -212,6 +220,16 @@
+                     "p_digraph_split" => {
+                         if let Ok(val) = v.parse() {
+                             self.p_digraph_split = val;
++                        }
++                    }
++                    "distinct_bonus" => {
++                        if let Ok(val) = v.parse() {
++                            self.distinct_bonus = val;
++                        }
++                    }
++                    "distinct_cap" => {
++                        if let Ok(val) = v.parse() {
++                            self.distinct_cap = val;
+                         }
+                     }
+                     "seed_floor" => {
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/search.rs b/crates/t3a-engine/src/search.rs
+--- a/crates/t3a-engine/src/search.rs
++++ b/crates/t3a-engine/src/search.rs
+@@ -94,6 +94,24 @@
+         .map(|idx| &chunks[idx])
+ }
+ 
++/// Kanmli: the dialect-distinct prior of `EngineParams::distinct_bonus` (0 when off, when no dialect
++/// has π ≥ 0.5, or when the word is unseen in that dialect).
++pub fn distinct_prior(q: [u8; 6], pi: &Posterior, params: &EngineParams) -> f32 {
++    if params.distinct_bonus <= 0.0 {
++        return 0.0;
++    }
++    let d = (0..6).max_by(|&a, &b| pi[a].total_cmp(&pi[b])).unwrap_or(0);
++    if pi[d] < 0.5 || q[d] == 255 {
++        return 0.0;
++    }
++    let own = dequantize_lp(q[d]);
++    let other = (0..6)
++        .filter(|&o| o != d)
++        .map(|o| if q[o] == 255 { params.unseen_dialect_lp } else { dequantize_lp(q[o]) })
++        .fold(f32::NEG_INFINITY, f32::max);
++    params.distinct_bonus * (own - other).clamp(0.0, params.distinct_cap)
++}
++
+ /// Compute dialect mixture log-probability: ln Σ_d π_d · exp(lp[d]) (docs/03 §7.2).
+ pub fn dialect_mixture_lm(q: [u8; 6], pi: &Posterior, unseen_lp: f32) -> f32 {
+     let mut sum = 0.0f32;
+@@ -162,6 +180,37 @@
+         .collect()
+ }
+ 
++/// Kanmli: rules of a chunk that has override rows. The compiled rows keep their own lists (the
++/// trained table may list one reading several times; the lattice takes the best) but score only with
++/// the π of the dialects the overrides do not cover; the override rows score with the π of the
++/// dialects they cover. A profile led by an overridden dialect gets its override readings, the others
++/// score as without overrides.
++fn overridden_rules(
++    chunks: &[t3a_data::Chunk],
++    rules: &[t3a_data::Rule],
++    seed: &SeedTables,
++    chunk_syms: &[char],
++    pos: u8,
++    pi: &Posterior,
++) -> Vec<EffRule> {
++    let (mut covered, mut others) = ([0f32; 6], [0f32; 6]);
++    for d in crate::dialect::ALL {
++        if seed.override_covers(chunk_syms, pos, d) {
++            covered[d as usize] = pi[d as usize];
++        } else {
++            others[d as usize] = pi[d as usize];
++        }
++    }
++    let mut out = Vec::new();
++    if others.iter().any(|&w| w > 0.0) {
++        out.extend(chunk_rules(chunks, rules, seed, chunk_syms, pos, &others));
++    }
++    if covered.iter().any(|&w| w > 0.0) {
++        out.extend(seed.effective(chunk_syms, pos, &covered));
++    }
++    out
++}
++
+ /// Generic gemination (docs/03 §4.3): a doubled consonant (`ll`, `bb`, `77`) may be one Arabic
+ /// letter (written once, optionally with shadda), with probability `p_gem`.
+ fn gemination_rules(
+@@ -222,25 +271,33 @@
+                 return r;
+             }
+             // A lone apostrophe uses the seed's hamza readings (`SeedTables::load_binary_rules`).
++            // Kanmli: a chunk with override rows mixes, per dialect, the override rows (dialects
++            // they cover) with the compiled rules (all other dialects), weighted by π.
+             let mut r = if c == ['\''] {
+                 self.seed.effective(c, pos, self.pi)
++            } else if self.seed.has_override(c, pos) {
++                overridden_rules(self.chunks, self.rules, self.seed, c, pos, self.pi)
+             } else {
+                 chunk_rules(self.chunks, self.rules, self.seed, c, pos, self.pi)
+             };
+-            r.extend(gemination_rules(
+-                self.chunks,
+-                self.rules,
+-                self.seed,
+-                c,
+-                pos,
+-                self.pi,
+-                self.params,
+-            ));
++            // Kanmli: override rows list the plain doubled reading themselves.
++            if !self.seed.has_override(c, pos) {
++                r.extend(gemination_rules(
++                    self.chunks,
++                    self.rules,
++                    self.seed,
++                    c,
++                    pos,
++                    self.pi,
++                    self.params,
++                ));
++            }
+             if c != ['\''] {
+                 let prior = self.seed.prior_effective(c, pos, self.pi);
+                 crate::segment::apply_seed_floor(&mut r, prior, self.params.seed_floor);
+             }
+             crate::segment::filter_lone_apostrophe(c, &mut r);
++            self.shortcuts.habits().blend(c, pos, &mut r); // Kanmli: the user's spelling habits
+             r
+         };
+         let plain = get(chunk_syms);
+@@ -631,7 +688,8 @@
+         let surface = data.string(w_rec.surface).unwrap_or("").to_string();
+         let base = crate::arabic::strip_marks(&surface);
+ 
+-        let lm = dialect_mixture_lm(w_rec.q, pi, params.unseen_dialect_lp);
++        let lm = dialect_mixture_lm(w_rec.q, pi, params.unseen_dialect_lp)
++            + distinct_prior(w_rec.q, pi, params);
+ 
+         // Bigram bonus
+         let mut ctx_score = 0.0f32;
+@@ -688,7 +746,14 @@
+         } else {
+             dequantize_lp(w_rec.q[0])
+         };
+-        orth.push((g, msa_lp));
++        // Kanmli: in a profile led by a dialect (Darija), the hamza spelling most frequent in that
++        // dialect leads (اش, اجي), as people write it; MSA-led profiles keep upstream's MSA rule.
++        let orth_lp = if pi[0] < 0.5 && params.distinct_bonus > 0.0 {
++            dialect_mixture_lm(w_rec.q, pi, params.unseen_dialect_lp)
++        } else {
++            msa_lp
++        };
++        orth.push((g, orth_lp));
+         scored_exact.push(Candidate {
+             word: Some(word_idx),
+             text,
+@@ -732,7 +797,8 @@
+ 
+                         // Don't duplicate exact words
+                         if !scored_exact.iter().any(|c| c.base == base) {
+-                            let lm = dialect_mixture_lm(w_rec.q, pi, params.unseen_dialect_lp);
++                            let lm = dialect_mixture_lm(w_rec.q, pi, params.unseen_dialect_lp)
++                                + distinct_prior(w_rec.q, pi, params);
+                             let score = state.g + params.lambda_lm * lm
+                                 - params.gamma_completion * (extra_depth as f32);
+ 
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/seed.rs b/crates/t3a-engine/src/seed.rs
+--- a/crates/t3a-engine/src/seed.rs
++++ b/crates/t3a-engine/src/seed.rs
+@@ -60,6 +60,9 @@
+     max_chunk: usize,
+     /// The hand-written seed rules, kept when trained rules replace `rules` (docs/03 §4.7 floor).
+     prior: Option<Box<SeedTables>>,
++    /// Kanmli: rows of `data/seed/overrides.tsv`. For their (chunk, positions, dialects) they replace
++    /// the trained rows, so a dialect's convention can be corrected without retraining (see that file).
++    overrides: Vec<RuleRow>,
+ }
+ 
+ fn data_lines(tsv: &str) -> impl Iterator<Item = (usize, Vec<&str>)> {
+@@ -107,6 +110,34 @@
+     Ok(f)
+ }
+ 
++/// Parse rule rows in the `mappings.tsv` format (also used for Kanmli's `overrides.tsv`).
++fn parse_rules(name: &str, tsv: &str) -> Result<Vec<RuleRow>, String> {
++    let mut out = Vec::new();
++    for (line, c) in data_lines(tsv) {
++        if c.len() < 6 {
++            return Err(format!("{name}:{line}: expected >= 6 columns"));
++        }
++        let arabic = if c[1] == "ε" {
++            Vec::new()
++        } else {
++            alphabet::encode(c[1]).ok_or(format!("{name}:{line}: non-alphabet Arabic '{}'", c[1]))?
++        };
++        if arabic.len() > 3 {
++            return Err(format!("{name}:{line}: Arabic chunk longer than 3"));
++        }
++        let latin = parse_latin(c[0]);
++        if latin.is_empty() || latin.len() > 4 {
++            return Err(format!("{name}:{line}: Latin chunk must be 1-4 symbols"));
++        }
++        let weight: f32 = c[2].parse().map_err(|_| format!("{name}:{line}: bad weight"))?;
++        let (pos, explicit_pos) = parse_pos(c[3]).map_err(|e| format!("{name}:{line}: {e}"))?;
++        let dialects = dialect::parse_mask(c[4]).map_err(|e| format!("{name}:{line}: {e}"))?;
++        let flags = parse_flags(c[5]).map_err(|e| format!("{name}:{line}: {e}"))?;
++        out.push(RuleRow { latin, arabic, weight, pos, explicit_pos, dialects, flags });
++    }
++    Ok(out)
++}
++
+ impl SeedTables {
+     /// Parse the four seed files. Errors carry file:line.
+     pub fn parse(
+@@ -116,45 +147,7 @@
+         region_priors: &str,
+     ) -> Result<Self, String> {
+         let mut t = SeedTables::default();
+-        for (line, c) in data_lines(mappings) {
+-            if c.len() < 6 {
+-                return Err(format!("mappings.tsv:{line}: expected >= 6 columns"));
+-            }
+-            let arabic = if c[1] == "ε" {
+-                Vec::new()
+-            } else {
+-                alphabet::encode(c[1]).ok_or(format!(
+-                    "mappings.tsv:{line}: non-alphabet Arabic '{}'",
+-                    c[1]
+-                ))?
+-            };
+-            if arabic.len() > 3 {
+-                return Err(format!("mappings.tsv:{line}: Arabic chunk longer than 3"));
+-            }
+-            let latin = parse_latin(c[0]);
+-            if latin.is_empty() || latin.len() > 4 {
+-                return Err(format!(
+-                    "mappings.tsv:{line}: Latin chunk must be 1-4 symbols"
+-                ));
+-            }
+-            let weight: f32 = c[2]
+-                .parse()
+-                .map_err(|_| format!("mappings.tsv:{line}: bad weight"))?;
+-            let (pos, explicit_pos) =
+-                parse_pos(c[3]).map_err(|e| format!("mappings.tsv:{line}: {e}"))?;
+-            let dialects =
+-                dialect::parse_mask(c[4]).map_err(|e| format!("mappings.tsv:{line}: {e}"))?;
+-            let flags = parse_flags(c[5]).map_err(|e| format!("mappings.tsv:{line}: {e}"))?;
+-            t.rules.push(RuleRow {
+-                latin,
+-                arabic,
+-                weight,
+-                pos,
+-                explicit_pos,
+-                dialects,
+-                flags,
+-            });
+-        }
++        t.rules = parse_rules("mappings.tsv", mappings)?;
+         for (line, c) in data_lines(phrases) {
+             if c.len() < 4 {
+                 return Err(format!("phrases.tsv:{line}: expected >= 4 columns"));
+@@ -266,6 +259,7 @@
+             );
+             self.rules = rows;
+             self.index();
++            self.apply_overrides();
+         }
+     }
+ 
+@@ -278,6 +272,60 @@
+             include_str!("../../../data/seed/region_priors.tsv"),
+         )
+         .expect("built-in seed tables must parse")
++        .with_overrides(include_str!("../../../data/seed/overrides.tsv"))
++        .expect("built-in overrides must parse")
++    }
++
++    /// Kanmli: attach the rows of an overrides file (mappings.tsv format) and apply them now and
++    /// after every `load_binary_rules`. See `data/seed/overrides.tsv`.
++    pub fn with_overrides(mut self, tsv: &str) -> Result<Self, String> {
++        self.overrides = parse_rules("overrides.tsv", tsv)?;
++        self.apply_overrides();
++        Ok(self)
++    }
++
++    /// Replace, for each override row's chunk, positions and dialects, the rows that would otherwise
++    /// resolve there. Rows for other positions or dialects are kept.
++    fn apply_overrides(&mut self) {
++        if self.overrides.is_empty() {
++            return;
++        }
++        let overrides = self.overrides.clone();
++        for o in &overrides {
++            for r in self.rules.iter_mut() {
++                if r.latin == o.latin && r.dialects != 0 && r.dialects & o.dialects != 0 && r.pos & o.pos != 0 {
++                    // Same chunk and dialect: give up the overridden positions.
++                    r.pos &= !o.pos;
++                    r.explicit_pos = true;
++                }
++            }
++        }
++        self.rules.retain(|r| r.pos != 0);
++        // Overrides for every dialect (`*`): drop the rows of those positions in every dialect.
++        for o in overrides.iter().filter(|o| o.dialects == 0) {
++            for r in self.rules.iter_mut() {
++                if r.latin == o.latin && r.pos & o.pos != 0 {
++                    r.pos &= !o.pos;
++                    r.explicit_pos = true;
++                }
++            }
++        }
++        self.rules.retain(|r| r.pos != 0);
++        self.rules.extend(overrides.iter().map(|o| RuleRow { explicit_pos: true, ..o.clone() }));
++        self.index();
++    }
++
++    /// Kanmli: true when an override row covers `chunk` at one of the positions in `pos`; the
++    /// lexicon search then reads this table instead of the compiled rules for that chunk.
++    pub fn has_override(&self, chunk: &[char], pos: u8) -> bool {
++        self.overrides.iter().any(|o| o.latin == chunk && o.pos & pos != 0)
++    }
++
++    /// Kanmli: true when an override row covers `chunk` at `pos` for dialect `d`.
++    pub fn override_covers(&self, chunk: &[char], pos: u8, d: Dialect) -> bool {
++        self.overrides.iter().any(|o| {
++            o.latin == chunk && o.pos & pos != 0 && (o.dialects == 0 || o.dialects & d.bit() != 0)
++        })
+     }
+ 
+     fn index(&mut self) {
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/shortcuts.rs b/crates/t3a-engine/src/shortcuts.rs
+--- a/crates/t3a-engine/src/shortcuts.rs
++++ b/crates/t3a-engine/src/shortcuts.rs
+@@ -324,9 +324,22 @@
+     letters: Vec<(Vec<char>, Vec<Vec<u8>>)>,
+     /// `(word key, text)` in the order they are offered.
+     words: Vec<(String, String)>,
++    /// Kanmli: the user's spelling habits, blended into the engine's rules (`align::Habits`).
++    habits: crate::align::Habits,
+ }
+ 
+ impl Shortcuts {
++    /// Kanmli: these shortcuts with the user's spelling habits attached.
++    pub fn with_habits(mut self, habits: crate::align::Habits) -> Self {
++        self.habits = habits;
++        self
++    }
++
++    /// Kanmli: the user's spelling habits (empty unless `with_habits` was used).
++    pub fn habits(&self) -> &crate::align::Habits {
++        &self.habits
++    }
++
+     /// Compile presets and the user's own `latin=arabic` entries. The user's entries come first and
+     /// replace a preset's reading of the same combination; invalid entries are skipped.
+     pub fn build(presets: &[String], letters: &[String], words: &[String]) -> Self {
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/store.rs b/crates/t3a-engine/src/store.rs
+--- a/crates/t3a-engine/src/store.rs
++++ b/crates/t3a-engine/src/store.rs
+@@ -8,8 +8,11 @@
+ //! Compaction and appends are serialized by a lock *file* (`compact.lock`), which keeps this crate free
+ //! of platform APIs (R12); a stale lock (crashed process) expires after `LOCK_STALE`.
+ 
+-use crate::journal::{JournalRecord, KIND_CHOOSE, KIND_NEGATIVE, KIND_WIPE, RECORD_SIZE};
+-use crate::user::{MemoryUser, SnapshotMark, UserScorer};
++use crate::journal::{
++    JournalRecord, KIND_CHOOSE, KIND_CONFIRM, KIND_FORGET, KIND_NEGATIVE, KIND_WEAK, KIND_WIPE,
++    RECORD_SIZE,
++};
++use crate::user::{Layered, MemoryUser, SnapshotMark, UserScorer};
+ use std::fs::{File, OpenOptions};
+ use std::io::{Read, Seek, SeekFrom, Write};
+ use std::path::{Path, PathBuf};
+@@ -45,6 +48,13 @@
+     own: Arc<Mutex<Vec<u64>>>,
+     /// (length, mtime) of the snapshot last loaded: a change means another process compacted.
+     snapshot_stamp: Mutex<Option<(u64, SystemTime)>>,
++    /// Kanmli: read old CHOOSE records with the weak/explicit rule of `replay_bytes`.
++    legacy_weak: bool,
++    /// Kanmli: a base profile under the personal model (`user::Layered`). Kept in memory only:
++    /// never journaled, compacted, evicted or wiped.
++    base: RwLock<Option<Arc<MemoryUser>>>,
++    /// Kanmli: the default word list under the base (`user::Layered`). In memory only, like the base.
++    defaults: RwLock<Option<Arc<MemoryUser>>>,
+ }
+ 
+ fn current_timestamp() -> u32 {
+@@ -60,19 +70,37 @@
+ }
+ 
+ /// Apply whole records from `bytes` (a torn trailing record is ignored, bad CRCs skipped).
+-fn replay_bytes(bytes: &[u8], user: &mut MemoryUser) {
+-    for chunk in bytes.chunks_exact(RECORD_SIZE) {
+-        let mut buf = [0u8; RECORD_SIZE];
+-        buf.copy_from_slice(chunk);
+-        if let Some(rec) = JournalRecord::from_bytes(&buf) {
+-            apply(&rec, user);
++/// Kanmli: with `legacy_weak`, a CHOOSE record (written before KIND_WEAK / KIND_CONFIRM existed)
++/// is an explicit pick only when the next record is the NEGATIVE for the same key and second (the
++/// skipped top candidate); otherwise it was a plain Space on the top candidate and counts as weak.
++fn replay_bytes(bytes: &[u8], user: &mut MemoryUser, legacy_weak: bool) {
++    let recs: Vec<JournalRecord> = bytes
++        .chunks_exact(RECORD_SIZE)
++        .filter_map(|chunk| {
++            let mut buf = [0u8; RECORD_SIZE];
++            buf.copy_from_slice(chunk);
++            JournalRecord::from_bytes(&buf)
++        })
++        .collect();
++    for (i, rec) in recs.iter().enumerate() {
++        if legacy_weak && rec.kind == KIND_CHOOSE {
++            let explicit = recs.get(i + 1).is_some_and(|n| {
++                n.kind == KIND_NEGATIVE && n.ts == rec.ts && n.latin_str() == rec.latin_str()
++            });
++            if !explicit {
++                if let (Some(l), Some(a)) = (rec.latin_str(), rec.arabic_str()) {
++                    user.record_weak(l, a);
++                }
++                continue;
++            }
+         }
++        apply(rec, user);
+     }
+ }
+ 
+ fn apply(rec: &JournalRecord, user: &mut MemoryUser) {
+     match rec.kind {
+-        KIND_CHOOSE => {
++        KIND_CHOOSE | KIND_CONFIRM => {
+             if let (Some(l), Some(a)) = (rec.latin_str(), rec.arabic_str()) {
+                 user.record(l, a, 0, false, None);
+             }
+@@ -82,6 +110,16 @@
+                 user.record_negative(l, a);
+             }
+         }
++        KIND_WEAK => {
++            if let (Some(l), Some(a)) = (rec.latin_str(), rec.arabic_str()) {
++                user.record_weak(l, a);
++            }
++        }
++        KIND_FORGET => {
++            if let (Some(l), Some(a)) = (rec.latin_str(), rec.arabic_str()) {
++                user.forget(l, a);
++            }
++        }
+         KIND_WIPE => *user = MemoryUser::new(),
+         _ => {}
+     }
+@@ -89,7 +127,12 @@
+ 
+ /// The model from the snapshot plus the journal records it does not contain yet, and the journal
+ /// offset reached (docs/03 §9.4; the replay rule is explained at `user::SnapshotMark`).
++#[cfg(test)]
+ fn load_all(dir: &Path) -> (MemoryUser, u64) {
++    load_all_with(dir, false)
++}
++
++fn load_all_with(dir: &Path, legacy_weak: bool) -> (MemoryUser, u64) {
+     let journal = std::fs::read(dir.join(JOURNAL)).unwrap_or_default();
+     let aligned = journal.len() / RECORD_SIZE * RECORD_SIZE;
+     let (mut user, start) = match std::fs::read(dir.join(SNAPSHOT))
+@@ -110,7 +153,7 @@
+         }
+         None => (MemoryUser::new(), 0),
+     };
+-    replay_bytes(&journal[start..aligned], &mut user);
++    replay_bytes(&journal[start..aligned], &mut user, legacy_weak);
+     (user, aligned as u64)
+ }
+ 
+@@ -172,12 +215,16 @@
+ /// where the old journal ended; readers then replay correctly whether or not the journal has been
+ /// truncated yet.
+ pub fn compact(dir: &Path) -> std::io::Result<bool> {
++    compact_with(dir, false)
++}
++
++fn compact_with(dir: &Path, legacy_weak: bool) -> std::io::Result<bool> {
+     let Some(_lock) = LockFile::acquire(dir) else {
+         return Ok(false);
+     };
+     let journal = std::fs::read(dir.join(JOURNAL)).unwrap_or_default();
+     let aligned = journal.len() / RECORD_SIZE * RECORD_SIZE;
+-    let (mut user, _) = load_all(dir);
++    let (mut user, _) = load_all_with(dir, legacy_weak);
+     user.evict(MAX_KEYS);
+     let mark = SnapshotMark {
+         consumed: aligned as u64,
+@@ -196,11 +243,17 @@
+     /// Open user store at `dir`. If `read_only` is true (e.g. AppContainer or private mode),
+     /// no writes or writer thread are initiated.
+     pub fn open(dir: &Path, read_only: bool) -> std::io::Result<Self> {
++        Self::open_with(dir, read_only, false)
++    }
++
++    /// Kanmli: `legacy_weak` reads CHOOSE records written before KIND_WEAK existed as weak votes
++    /// unless the record right after them shows an explicit pick (see `replay_bytes`).
++    pub fn open_with(dir: &Path, read_only: bool, legacy_weak: bool) -> std::io::Result<Self> {
+         if !read_only {
+             let _ = std::fs::create_dir_all(dir);
+         }
+         let stamp = snapshot_stamp(dir);
+-        let (user, last_offset) = load_all(dir);
++        let (user, last_offset) = load_all_with(dir, legacy_weak);
+         let model = Arc::new(RwLock::new(user));
+         let last_journal_offset = Arc::new(AtomicU64::new(last_offset));
+         let own: Arc<Mutex<Vec<u64>>> = Arc::new(Mutex::new(Vec::new()));
+@@ -231,7 +284,7 @@
+                             }
+                             if end > COMPACT_AT_BYTES {
+                                 drop(f);
+-                                let _ = compact(&dir2);
++                                let _ = compact_with(&dir2, legacy_weak);
+                             }
+                         }
+                     }
+@@ -250,6 +303,9 @@
+             last_journal_offset,
+             own,
+             snapshot_stamp: Mutex::new(stamp),
++            legacy_weak,
++            base: RwLock::new(None),
++            defaults: RwLock::new(None),
+         })
+     }
+ 
+@@ -271,7 +327,7 @@
+         let snapshot_changed = self.snapshot_stamp.lock().is_ok_and(|s| *s != stamp);
+ 
+         if snapshot_changed || current_len < prev_offset {
+-            let (user, offset) = load_all(&self.dir);
++            let (user, offset) = load_all_with(&self.dir, self.legacy_weak);
+             if let Ok(mut m) = self.model.write() {
+                 *m = user;
+             }
+@@ -365,7 +421,7 @@
+             Err(e) => return Err(e),
+         };
+         let records = if self.dir.join(SNAPSHOT).exists() {
+-            load_all(&self.dir)
++            load_all_with(&self.dir, self.legacy_weak)
+                 .0
+                 .to_records(current_timestamp(), EXPORT_MAX_REPEAT)
+         } else {
+@@ -393,15 +449,14 @@
+         }
+         let mut n = 0;
+         for rec in &file.records {
+-            let (Some(latin), Some(arabic)) = (rec.latin_str(), rec.arabic_str()) else {
++            let (Some(_), Some(_)) = (rec.latin_str(), rec.arabic_str()) else {
+                 continue;
+             };
++            if !crate::journal::is_learning_kind(rec.kind) {
++                continue;
++            }
+             if let Ok(mut user) = self.model.write() {
+-                match rec.kind {
+-                    KIND_CHOOSE => user.record(latin, arabic, 0, false, None),
+-                    KIND_NEGATIVE => user.record_negative(latin, arabic),
+-                    _ => continue,
+-                }
++                apply(rec, &mut user);
+             }
+             if let Some(ref tx) = self.tx {
+                 let _ = tx.send(*rec);
+@@ -411,6 +466,95 @@
+         Ok(n)
+     }
+ 
++    fn send(&self, kind: u8, key: &str, word: &str) {
++        if let Some(ref tx) = self.tx {
++            let ts = current_timestamp();
++            let rec = JournalRecord::new(kind, ts, key, word).or_else(|| {
++                JournalRecord::new(kind, ts, key, &crate::arabic::strip_marks(word))
++            });
++            if let Some(rec) = rec {
++                let _ = tx.send(rec);
++            }
++        }
++    }
++
++    /// Kanmli: a weak vote (plain Space on the top candidate). Returns the records sent (0 or 1).
++    pub fn record_weak(&self, key: &str, word: &str) -> u64 {
++        if let Ok(mut user) = self.model.write() {
++            user.record_weak(key, word);
++        }
++        self.send(KIND_WEAK, key, word);
++        u64::from(self.tx.is_some())
++    }
++
++    /// Kanmli: an explicit pick or a correction: `word` is the choice for `key`; `rejected` (the
++    /// word the engine offered first, or the one that was corrected) gets negative evidence and loses
++    /// its weak votes. Returns the number of records sent.
++    pub fn record_confirm(&self, key: &str, word: &str, rejected: Option<&str>) -> u64 {
++        let rejected = rejected.filter(|r| {
++            crate::arabic::strip_marks(r) != crate::arabic::strip_marks(word) && !r.is_empty()
++        });
++        if let Ok(mut user) = self.model.write() {
++            user.record(key, word, 0, false, None);
++            if let Some(r) = rejected {
++                user.record_negative(key, r);
++            }
++        }
++        self.send(KIND_CONFIRM, key, word);
++        let mut n = 1;
++        if let Some(r) = rejected {
++            self.send(KIND_NEGATIVE, key, &crate::arabic::strip_marks(r));
++            n += 1;
++        }
++        if self.tx.is_some() {
++            n
++        } else {
++            0
++        }
++    }
++
++    /// Kanmli: negative evidence alone (`word` turned down for `key`), e.g. from a writing profile
++    /// merged into the personal model. Returns the records sent (0 or 1).
++    pub fn record_negative(&self, key: &str, word: &str) -> u64 {
++        let base = crate::arabic::strip_marks(word);
++        if base.is_empty() {
++            return 0;
++        }
++        if let Ok(mut user) = self.model.write() {
++            user.record_negative(key, &base);
++        }
++        self.send(KIND_NEGATIVE, key, &base);
++        u64::from(self.tx.is_some())
++    }
++
++    /// Kanmli: forget one learned choice (and that key's negative evidence and weak votes).
++    pub fn forget(&self, key: &str, word: &str) -> u64 {
++        if let Ok(mut user) = self.model.write() {
++            user.forget(key, word);
++        }
++        self.send(KIND_FORGET, key, word);
++        u64::from(self.tx.is_some())
++    }
++
++    /// Kanmli: the `n` most recent choices (key, word), newest first.
++    pub fn recent(&self, n: usize) -> Vec<(String, String)> {
++        self.model.read().map_or_else(|_| Vec::new(), |m| m.recent(n))
++    }
++
++    /// Kanmli: the words the user rejected under `key`.
++    pub fn rejected(&self, key: &str) -> Vec<String> {
++        self.model
++            .read()
++            .map_or_else(|_| Vec::new(), |m| m.rejected(key))
++    }
++
++    /// Kanmli: every learned choice (explicit picks and corrections) with its count.
++    pub fn choice_pairs(&self) -> Vec<(String, String, u32)> {
++        self.model
++            .read()
++            .map_or_else(|_| Vec::new(), |m| m.choice_pairs())
++    }
++
+     /// Wipe all user learning.
+     pub fn wipe(&self) {
+         if let Ok(mut user) = self.model.write() {
+@@ -425,13 +569,57 @@
+     }
+ }
+ 
++/// Kanmli: the base layer, the default word list and read access to the personal model.
++impl UserStore {
++    /// Put a base profile under the personal model (`None` removes it).
++    pub fn set_base(&self, base: Option<MemoryUser>) {
++        if let Ok(mut b) = self.base.write() {
++            *b = base.filter(|u| !u.is_empty()).map(Arc::new);
++        }
++    }
++
++    pub fn has_base(&self) -> bool {
++        self.base.read().is_ok_and(|b| b.is_some())
++    }
++
++    /// Put a default word list under the base (`None` removes it).
++    pub fn set_defaults(&self, words: Option<MemoryUser>) {
++        if let Ok(mut d) = self.defaults.write() {
++            *d = words.filter(|u| !u.is_empty()).map(Arc::new);
++        }
++    }
++
++    pub fn has_defaults(&self) -> bool {
++        self.defaults.read().is_ok_and(|d| d.is_some())
++    }
++
++    /// Run `f` on the personal model (what was learned on this Mac, without the base).
++    pub fn with_model<R>(&self, f: impl FnOnce(&MemoryUser) -> R) -> Option<R> {
++        self.model.read().ok().map(|m| f(&m))
++    }
++
++    /// Run `f` on the layers, top first: the personal model, the base, the default words.
++    fn with_layers<R>(&self, f: impl FnOnce(&Layered) -> R) -> Option<R> {
++        let m = self.model.read().ok()?;
++        let base = self.base.read().ok().and_then(|b| b.clone());
++        let words = self.defaults.read().ok().and_then(|d| d.clone());
++        let mut layers: [&MemoryUser; 3] = [&m; 3];
++        let mut n = 1;
++        for l in [&base, &words].into_iter().flatten() {
++            layers[n] = l;
++            n += 1;
++        }
++        Some(f(&Layered { layers: &layers[..n] }))
++    }
++}
++
+ impl UserScorer for UserStore {
+     fn usr(&self, key: &str, word: &str) -> f32 {
+-        self.model.read().map_or(0.0, |m| m.usr(key, word))
++        self.with_layers(|l| l.usr(key, word)).unwrap_or(0.0)
+     }
+ 
+     fn sticky(&self, key: &str) -> Option<String> {
+-        self.model.read().ok().and_then(|m| m.sticky(key))
++        self.with_layers(|l| l.sticky(key)).flatten()
+     }
+ }
+ 
+@@ -595,6 +783,46 @@
+                 assert_eq!(u.usr(k, "كلمة"), expected.usr(k, "كلمة"), "{k}");
+             }
+         }
++        let _ = std::fs::remove_dir_all(&dir);
++    }
++
++    /// Kanmli: the base stays under the personal model through a wipe and a compaction of a year
++    /// of old records, and is never written to the journal or the snapshot.
++    #[test]
++    fn base_survives_wipe_compaction_and_old_records() {
++        let dir = fresh("base");
++        let store = UserStore::open(&dir, false).unwrap();
++        let mut base = MemoryUser::new();
++        base.record("9dim", "قديم", 0, false, None); // U+0642 U+062F U+064A U+0645
++        store.set_base(Some(base));
++        assert_eq!(store.sticky("9dim").as_deref(), Some("قديم"));
++        let mut words = MemoryUser::new();
++        words.record("lila", "ليلة", 0, false, None); // U+0644 U+064A U+0644 U+0629
++        store.set_defaults(Some(words));
++        store.wipe();
++        assert_eq!(store.sticky("9dim").as_deref(), Some("قديم"));
++        assert_eq!(store.sticky("lila").as_deref(), Some("ليلة"), "Kanmli: default words survive a wipe");
++        // A year-old journal big enough to be compacted.
++        let year_ago = current_timestamp().saturating_sub(366 * 24 * 3600);
++        let mut journal = Vec::new();
++        for i in 0..(COMPACT_AT_BYTES as usize / RECORD_SIZE + 10) {
++            let r = JournalRecord::new(KIND_CONFIRM, year_ago, &format!("w{}", i % 500), "كلمة")
++                .unwrap(); // U+0643 U+0644 U+0645 U+0629
++            journal.extend_from_slice(&r.to_bytes());
++        }
++        drop(store);
++        std::fs::write(dir.join(JOURNAL), &journal).unwrap();
++        assert!(compact(&dir).unwrap());
++        let store = UserStore::open(&dir, false).unwrap();
++        let mut base = MemoryUser::new();
++        base.record("9dim", "قديم", 0, false, None);
++        store.set_base(Some(base));
++        assert_eq!(store.sticky("9dim").as_deref(), Some("قديم"));
++        assert_eq!(store.sticky("w7").as_deref(), Some("كلمة"));
++        let snap = std::fs::read(dir.join(SNAPSHOT)).unwrap();
++        let (personal, _) = MemoryUser::decode_snapshot(&snap).unwrap();
++        assert!(!personal.has_choice("9dim"));
++        drop(store);
+         let _ = std::fs::remove_dir_all(&dir);
+     }
+ 
+diff -ruN -x target -x .DS_Store a/crates/t3a-engine/src/user.rs b/crates/t3a-engine/src/user.rs
+--- a/crates/t3a-engine/src/user.rs
++++ b/crates/t3a-engine/src/user.rs
+@@ -41,8 +41,14 @@
+     neg: HashMap<(String, String), u32>,
+     words: HashMap<String, u32>,
+     clock: u64,
++    /// Kanmli: weak votes (a plain Space on the top candidate), by (key, base form). They add a
++    /// small score bonus (`WEAK_WEIGHT` of a choice) and are never sticky.
++    weak: HashMap<(String, String), u32>,
+ }
+ 
++/// Kanmli: one weak vote counts this much of an explicit choice in `usr`.
++pub const WEAK_WEIGHT: f32 = 0.25;
++
+ impl MemoryUser {
+     pub fn new() -> Self {
+         Self::default()
+@@ -94,15 +100,189 @@
+ impl MemoryUser {
+     /// Replay of a journal NEGATIVE record: `word` was rank 1 for `key` and the user navigated
+     /// past it. Only the negative evidence is recorded — never a choice (docs/03 §9.3).
++    /// Kanmli: negative evidence also cancels the weak votes `word` had under `key`.
+     pub fn record_negative(&mut self, key: &str, word: &str) {
+         let word = strip_marks(word);
+         if key.len() > 32 || word.is_empty() {
+             return;
+         }
++        self.weak.remove(&(key.to_string(), word.clone()));
+         *self.neg.entry((key.to_string(), word)).or_default() += 1;
+     }
++
++    /// Kanmli: a weak vote (plain Space on the top candidate).
++    pub fn record_weak(&mut self, key: &str, word: &str) {
++        let base = strip_marks(word);
++        if key.len() > 32 || base.is_empty() {
++            return;
++        }
++        let w = self.weak.entry((key.to_string(), base)).or_default();
++        *w = (*w + 1).min(1000);
++    }
++
++    /// Kanmli: forget the choice `word` for `key` (exact text or base form), its weak votes and
++    /// the key's negative evidence, so the engine's own ranking comes back for that key.
++    pub fn forget(&mut self, key: &str, word: &str) {
++        let base = strip_marks(word);
++        if let Some(list) = self.choices.get_mut(key) {
++            let mut removed = 0;
++            list.retain(|c| {
++                let hit = c.word == word || strip_marks(&c.word) == base;
++                if hit {
++                    removed += c.count;
++                }
++                !hit
++            });
++            if list.is_empty() {
++                self.choices.remove(key);
++            }
++            if let Some(n) = self.words.get_mut(&base) {
++                *n = n.saturating_sub(removed);
++                if *n == 0 {
++                    self.words.remove(&base);
++                }
++            }
++        }
++        self.weak.remove(&(key.to_string(), base));
++        self.neg.retain(|(k, _), _| k != key);
++    }
++
++    /// Kanmli: the `n` most recent choices, newest first: (key, word as chosen).
++    pub fn recent(&self, n: usize) -> Vec<(String, String)> {
++        let mut all: Vec<(u64, &String, &String)> = self
++            .choices
++            .iter()
++            .flat_map(|(k, l)| l.iter().map(move |c| (c.last, k, &c.word)))
++            .collect();
++        all.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(b.1)));
++        all.into_iter()
++            .take(n)
++            .map(|(_, k, w)| (k.clone(), w.clone()))
++            .collect()
++    }
++
++    /// Kanmli: the words with negative evidence under `key` (the ones the user rejected).
++    pub fn rejected(&self, key: &str) -> Vec<String> {
++        let mut v: Vec<String> = self
++            .neg
++            .keys()
++            .filter(|(k, _)| k == key)
++            .map(|(_, w)| w.clone())
++            .collect();
++        v.sort();
++        v
++    }
++
++    /// Kanmli: every choice with its count (explicit picks and corrections; weak votes excluded).
++    pub fn choice_pairs(&self) -> Vec<(String, String, u32)> {
++        let mut v: Vec<(String, String, u32)> = self
++            .choices
++            .iter()
++            .flat_map(|(k, l)| l.iter().map(move |c| (k.clone(), c.word.clone(), c.count)))
++            .collect();
++        v.sort();
++        v
++    }
+ }
+ 
++/// Kanmli: read access for writing profiles and the base layer.
++impl MemoryUser {
++    /// True if nothing was learned.
++    pub fn is_empty(&self) -> bool {
++        self.choices.is_empty() && self.neg.is_empty() && self.weak.is_empty()
++    }
++
++    /// True if `key` has a learned choice (picked, corrected or "keep the Latin").
++    pub fn has_choice(&self, key: &str) -> bool {
++        self.choices.get(key).is_some_and(|l| !l.is_empty())
++    }
++
++    /// True if the user picked, corrected or rejected something for `key` (weak votes do not count).
++    pub fn has_explicit(&self, key: &str) -> bool {
++        self.has_choice(key) || (!self.neg.is_empty() && self.neg.keys().any(|(k, _)| k == key))
++    }
++
++    /// Negative evidence against the base form `word` under `key`.
++    pub fn negative_count(&self, key: &str, word: &str) -> u32 {
++        self.neg
++            .get(&(key.to_string(), word.to_string()))
++            .copied()
++            .unwrap_or(0)
++    }
++
++    /// Learned choices by key, sorted by key; within a key the preferred (most recent) choice first.
++    pub fn choices_by_key(&self) -> Vec<(String, Vec<(String, u32)>)> {
++        let mut v: Vec<(String, Vec<(String, u32)>)> = self
++            .choices
++            .iter()
++            .filter(|(_, l)| !l.is_empty())
++            .map(|(k, l)| (k.clone(), l.iter().map(|c| (c.word.clone(), c.count)).collect()))
++            .collect();
++        v.sort();
++        v
++    }
++
++    /// Negative evidence: (key, base form, count), sorted.
++    pub fn negatives(&self) -> Vec<(String, String, u32)> {
++        let mut v: Vec<(String, String, u32)> = self
++            .neg
++            .iter()
++            .map(|((k, w), n)| (k.clone(), w.clone(), *n))
++            .collect();
++        v.sort();
++        v
++    }
++
++    /// Weak votes: (key, base form, count), sorted.
++    pub fn weak_votes(&self) -> Vec<(String, String, u32)> {
++        let mut v: Vec<(String, String, u32)> = self
++            .weak
++            .iter()
++            .map(|((k, w), n)| (k.clone(), w.clone(), *n))
++            .collect();
++        v.sort();
++        v
++    }
++}
++
++/// Kanmli: learned layers over the stock model, top first: the personal model, then a base profile
++/// (a saved way of writing), then a shipped default word list. Upper layers win key by key: the first
++/// layer with explicit evidence for a key (a pick, a correction or a rejection) decides it, and the
++/// layers under it are ignored for that key; above it the scores add up. The first layer with a choice
++/// for the key gives its preferred word first, unless a layer above rejected that word. Only the
++/// personal model is journaled: the lower layers live in memory, so a wipe, a compaction or an eviction
++/// of the personal model leaves them as they are.
++pub struct Layered<'s, 'u> {
++    pub layers: &'s [&'u MemoryUser],
++}
++
++impl UserScorer for Layered<'_, '_> {
++    fn usr(&self, key: &str, word: &str) -> f32 {
++        let mut s = 0.0;
++        for l in self.layers {
++            s += l.usr(key, word);
++            if l.has_explicit(key) {
++                break;
++            }
++        }
++        s
++    }
++
++    fn sticky(&self, key: &str) -> Option<String> {
++        for (i, l) in self.layers.iter().enumerate() {
++            if l.has_choice(key) {
++                let w = l.sticky(key)?;
++                let b = strip_marks(&w);
++                return self.layers[..i]
++                    .iter()
++                    .all(|above| above.negative_count(key, &b) == 0)
++                    .then_some(w);
++            }
++        }
++        None
++    }
++}
++
+ impl UserScorer for MemoryUser {
+     fn usr(&self, key: &str, word: &str) -> f32 {
+         // `word` is a base form; choices may carry marks (شكراً and شكرا both count for شكرا).
+@@ -112,6 +292,11 @@
+                 .map(|c| c.count)
+                 .sum::<u32>()
+         }) as f32;
++        let weak = *self
++            .weak
++            .get(&(key.to_string(), word.to_string()))
++            .unwrap_or(&0) as f32;
++        let c = c + WEAK_WEIGHT * weak;
+         let cw = *self.words.get(word).unwrap_or(&0) as f32;
+         let n = *self
+             .neg
+@@ -146,6 +331,8 @@
+ // the unmerged tail). Either way nothing is applied twice or lost, even if compaction is interrupted.
+ 
+ pub const SNAPSHOT_MAGIC: u32 = 0x5433_5501;
++/// Kanmli: v2 adds, after the words section, `n_weak u32, per entry: key, word, count u32`.
++pub const SNAPSHOT_MAGIC_V2: u32 = 0x5433_5502;
+ 
+ /// FNV-1a 64 (snapshot checksum and journal prefix identity).
+ pub fn fnv64(bytes: &[u8]) -> u64 {
+@@ -228,12 +415,15 @@
+             .retain(|_, l| l.iter().map(|c| c.last).max().unwrap_or(0) >= cutoff);
+         let keys: std::collections::HashSet<String> = self.choices.keys().cloned().collect();
+         self.neg.retain(|(k, _), _| keys.contains(k));
++        if self.weak.len() > max_keys {
++            self.weak.retain(|(k, _), _| keys.contains(k));
++        }
+     }
+ 
+     /// Serialize the model (docs/03 §9.4 snapshot).
+     pub fn encode_snapshot(&self, mark: SnapshotMark) -> Vec<u8> {
+         let mut out = Vec::new();
+-        out.extend_from_slice(&SNAPSHOT_MAGIC.to_le_bytes());
++        out.extend_from_slice(&SNAPSHOT_MAGIC_V2.to_le_bytes());
+         out.extend_from_slice(&mark.consumed.to_le_bytes());
+         out.extend_from_slice(&mark.prefix_hash.to_le_bytes());
+         out.extend_from_slice(&self.clock.to_le_bytes());
+@@ -291,6 +481,21 @@
+         out.extend_from_slice(&n.to_le_bytes());
+         out.extend_from_slice(&body);
+ 
++        let mut weak: Vec<(&(String, String), &u32)> = self.weak.iter().collect();
++        weak.sort();
++        let mut body = Vec::new();
++        let mut n = 0u32;
++        for ((k, w), c) in weak {
++            let mut entry = Vec::new();
++            if put_str(&mut entry, k) && put_str(&mut entry, w) {
++                entry.extend_from_slice(&c.to_le_bytes());
++                body.extend_from_slice(&entry);
++                n += 1;
++            }
++        }
++        out.extend_from_slice(&n.to_le_bytes());
++        out.extend_from_slice(&body);
++
+         let sum = fnv64(&out);
+         out.extend_from_slice(&sum.to_le_bytes());
+         out
+@@ -308,7 +513,8 @@
+             return None;
+         }
+         let mut r = Reader { b: data, at: 0 };
+-        if r.u32()? != SNAPSHOT_MAGIC {
++        let magic = r.u32()?;
++        if magic != SNAPSHOT_MAGIC && magic != SNAPSHOT_MAGIC_V2 {
+             return None;
+         }
+         let mark = SnapshotMark {
+@@ -339,6 +545,13 @@
+             let w = r.str()?;
+             u.words.insert(w, r.u32()?);
+         }
++        if magic == SNAPSHOT_MAGIC_V2 {
++            for _ in 0..r.u32()? {
++                let k = r.str()?;
++                let w = r.str()?;
++                u.weak.insert((k, w), r.u32()?);
++            }
++        }
+         (r.at == data.len()).then_some((u, mark))
+     }
+ 
+@@ -346,7 +559,7 @@
+     /// in the order they were last used (so the most recent choice per key stays first), each
+     /// repeated `count` times up to `max_repeat`, then the negative evidence.
+     pub fn to_records(&self, ts: u32, max_repeat: u32) -> Vec<crate::journal::JournalRecord> {
+-        use crate::journal::{JournalRecord, KIND_CHOOSE, KIND_NEGATIVE};
++        use crate::journal::{JournalRecord, KIND_CONFIRM, KIND_NEGATIVE, KIND_WEAK};
+         let mut picks: Vec<(u64, &str, &Choice)> = self
+             .choices
+             .iter()
+@@ -356,7 +569,7 @@
+         let mut out = Vec::new();
+         for (_, key, c) in picks {
+             for _ in 0..c.count.clamp(1, max_repeat) {
+-                if let Some(r) = JournalRecord::new(KIND_CHOOSE, ts, key, &c.word) {
++                if let Some(r) = JournalRecord::new(KIND_CONFIRM, ts, key, &c.word) {
+                     out.push(r);
+                 }
+             }
+@@ -370,6 +583,15 @@
+                 }
+             }
+         }
++        let mut weak: Vec<(&(String, String), &u32)> = self.weak.iter().collect();
++        weak.sort();
++        for ((k, w), n) in weak {
++            for _ in 0..(*n).clamp(1, max_repeat) {
++                if let Some(r) = JournalRecord::new(KIND_WEAK, ts, k, w) {
++                    out.push(r);
++                }
++            }
++        }
+         out
+     }
+ }
+@@ -446,7 +668,51 @@
+         assert!(u.sticky("k1").is_none());
+     }
+ 
++    /// Kanmli: personal learning wins over the base, key by key; elsewhere the base applies.
+     #[test]
++    fn layered_base_under_personal() {
++        let mut base = MemoryUser::new();
++        base.record("9dim", "قديم", 0, false, None); // U+0642 U+062F U+064A U+0645
++        base.record("bard", "بارد", 0, false, None); // U+0628 U+0627 U+0631 U+062F
++        let mut personal = MemoryUser::new();
++        let l = Layered { layers: &[&personal, &base] };
++        assert_eq!(l.sticky("9dim").as_deref(), Some("قديم"));
++        assert!(l.usr("9dim", "قديم") > 0.0);
++        // A weak vote does not override the base.
++        personal.record_weak("9dim", "قديم");
++        let l = Layered { layers: &[&personal, &base] };
++        assert_eq!(l.sticky("9dim").as_deref(), Some("قديم"));
++        // A personal choice does, and the base no longer adds to that key.
++        personal.record("9dim", "قدم", 1, true, Some("قديم")); // U+0642 U+062F U+0645
++        let l = Layered { layers: &[&personal, &base] };
++        assert_eq!(l.sticky("9dim").as_deref(), Some("قدم"));
++        assert_eq!(l.usr("9dim", "قديم"), personal.usr("9dim", "قديم"));
++        // Rejecting the base's word without choosing another removes it from first place.
++        personal.record_negative("bard", "بارد");
++        let l = Layered { layers: &[&personal, &base] };
++        assert_eq!(l.sticky("bard"), None);
++        // Forgetting the personal choice brings the base back.
++        personal.forget("9dim", "قدم");
++        let l = Layered { layers: &[&personal, &base] };
++        assert_eq!(l.sticky("9dim").as_deref(), Some("قديم"));
++
++        // Kanmli: a third layer (default words) applies only where neither layer above decided.
++        let mut words = MemoryUser::new();
++        words.record("9dim", "قدم", 0, false, None); // U+0642 U+062F U+0645
++        words.record("lila", "ليلة", 0, false, None); // U+0644 U+064A U+0644 U+0629
++        words.record("bard", "برد", 0, false, None); // U+0628 U+0631 U+062F
++        let l = Layered { layers: &[&personal, &base, &words] };
++        assert_eq!(l.sticky("lila").as_deref(), Some("ليلة"));
++        assert!(l.usr("lila", "ليلة") > 0.0);
++        assert_eq!(l.sticky("9dim").as_deref(), Some("قديم"), "the base wins over the default words");
++        assert_eq!(l.usr("9dim", "قدم"), personal.usr("9dim", "قدم") + base.usr("9dim", "قدم"));
++        assert_eq!(l.sticky("bard"), None, "the personal rejection still decides bard");
++        personal.record_negative("lila", "ليلة");
++        let l = Layered { layers: &[&personal, &base, &words] };
++        assert_eq!(l.sticky("lila"), None, "a rejected default word is not put first");
++    }
++
++    #[test]
+     fn records_replay_to_the_same_choices() {
+         let mut u = MemoryUser::new();
+         u.record("ahlan", "أهلا", 0, false, None); // U+0623 U+0647 U+0644 U+0627
+@@ -455,7 +721,9 @@
+         for r in u.to_records(0, 16) {
+             let (l, a) = (r.latin_str().unwrap(), r.arabic_str().unwrap());
+             match r.kind {
+-                crate::journal::KIND_CHOOSE => v.record(l, a, 0, false, None),
++                crate::journal::KIND_CHOOSE | crate::journal::KIND_CONFIRM => {
++                    v.record(l, a, 0, false, None)
++                }
+                 _ => v.record_negative(l, a),
+             }
+         }
+diff -ruN -x target -x .DS_Store a/data/seed/overrides.tsv b/data/seed/overrides.tsv
+--- a/data/seed/overrides.tsv
++++ b/data/seed/overrides.tsv
+@@ -0,0 +1,83 @@
++# Kanmli overrides: transliteration rows applied AFTER the trained rules of the data file.
++# Same columns as mappings.tsv. For each row's (latin chunk, positions, dialects) they replace the rows
++# that would otherwise resolve there (trained or seed); other positions and dialects keep theirs.
++# A chunk the data file does not know (dd, ss, ldd …) is simply added. Each group is normalized.
++# These encode spelling conventions (not answers to test words); see vendor/README.md.
++latin	arabic	weight	pos	dialects	flags	note
++# 1. Moroccan Darija keeps the article ال in writing (lkhedma = الخدمة, lbar7 = البارح), but many words
++#    really start with ل (lben = لبن, lsan = لسان). Upstream's Maghrebi rows prefer ل 0.60; Kanmli
++#    makes the two readings equal and lets the words' own frequencies decide (0.70 for the article, tried
++#    first, gave البين for lben and السن for lsan).
++l	ال	0.50	I	MAG	ARTICLE	article
++l	ل	0.50	I	MAG	ARTICLE	preposition l- and words in l
++# 2. The article before a sun letter is written as a doubled first letter: ddar = الدار, ssou9 = السوق.
++#    A doubled first letter is more often the article than a doubled consonant (ddi = دّي), hence ~2:1.
++tt	الت	0.50	I	MAG	ARTICLE,GEM	ttriq = الطريق is rarer than الت
++tt	الط	0.15	I	MAG	ARTICLE,GEM	
++tt	ت	0.35	I	MAG	GEM	plain gemination
++dd	الد	0.55	I	MAG	ARTICLE,GEM	
++dd	الض	0.10	I	MAG	ARTICLE,GEM	ddaw = الضو
++dd	د	0.35	I	MAG	GEM	
++rr	الر	0.65	I	MAG	ARTICLE,GEM	
++rr	ر	0.35	I	MAG	GEM	
++zz	الز	0.65	I	MAG	ARTICLE,GEM	
++zz	ز	0.35	I	MAG	GEM	
++ss	الس	0.50	I	MAG	ARTICLE,GEM	
++ss	الص	0.15	I	MAG	ARTICLE,GEM	ssba7 = الصباح
++ss	س	0.35	I	MAG	GEM	
++nn	الن	0.65	I	MAG	ARTICLE,GEM	
++nn	ن	0.35	I	MAG	GEM	
++chch	الش	0.65	I	MAG	ARTICLE,GEM	chchems = الشمس
++chch	ش	0.35	I	MAG	GEM	
++# 3. The preposition l- before the article: l + ال = لل (lddar = للدار, lssou9 = للسوق, llkhedma = للخدمة).
++ltt	للت	0.80	I	MAG	ARTICLE	
++ltt	لت	0.20	I	MAG	GEM	
++ldd	للد	0.80	I	MAG	ARTICLE	
++ldd	لد	0.20	I	MAG	GEM	
++lrr	للر	0.80	I	MAG	ARTICLE	
++lrr	لر	0.20	I	MAG	GEM	
++lzz	للز	0.80	I	MAG	ARTICLE	
++lzz	لز	0.20	I	MAG	GEM	
++lss	للس	0.80	I	MAG	ARTICLE	
++lss	لس	0.20	I	MAG	GEM	
++lnn	للن	0.80	I	MAG	ARTICLE	
++lnn	لن	0.20	I	MAG	GEM	
++# 4. Standard Arabic typed in full: a final -a is often a case ending (not written), ة or ى.
++a	ا	0.42	F	MSA	VOWEL	
++a	ة	0.22	F	MSA	VOWEL	7ukuma = حكومة
++a	ى	0.16	F	MSA	VOWEL	mata = متى
++a	ε	0.12	F	MSA	VOWEL	7aluka = حالك, adhhaba = أذهب
++a	ه	0.08	F	MSA	VOWEL	
++# 5. Medial hamza takes its seat from the neighbouring vowel (u → ؤ, i → ئ): su2al = سؤال,
++#    mas2ul = مسؤول, bi2r = بئر, su2il = سئل. New chunks; all dialects.
++u2	ؤ	0.70	M	*	-	
++u2	أ	0.15	M	*	-	
++u2	ئ	0.15	M	*	-	
++2u	ؤو	0.45	M	*	-	
++2u	ؤ	0.30	M	*	-	
++2u	ئو	0.15	M	*	-	
++2u	ءو	0.10	M	*	-	
++i2	ئ	0.80	M	*	-	
++i2	يء	0.20	M	*	-	
++2i	ئ	0.55	M	*	-	
++2i	ئي	0.45	M	*	-	
++# 6a. Darija word-final -a is very often the feminine ة (kayna = كاينة, mzyana = مزيانة); ا stays first
++#     (daba = دابا, fiha = فيها).
++a	ا	0.55	F	MAG	VOWEL	
++a	ة	0.37	F	MAG	VOWEL	
++a	ى	0.04	F	MAG	VOWEL	
++a	ه	0.03	F	MAG	VOWEL	
++a	ε	0.01	F	MAG	VOWEL	
++# 6. Moroccan Arabizi writes a and ou/o/u between consonants mostly for long vowels (ا و) and e for the
++#    short one (left to the trained rows): bared = بارد, jar = جار, rjal = رجال. Kept moderate: standard
++#    Arabic typed in the Darija profile writes short vowels too (3amal = عمل), and stronger weights, or
++#    the same rule for i, cost standard words (sweep in results/accuracy.md).
++a	ا	0.60	M	MAG	VOWEL	
++a	ε	0.38	M	MAG	VOWEL	
++a	ع	0.02	M	MAG	VOWEL	
++u	و	0.50	M	MAG	VOWEL	
++u	ε	0.50	M	MAG	VOWEL	
++# 7. The verbal prefix ka- (kan-, kat-, kay-) is written without alef: kanbghi = كنبغي, kat3ref = كتعرف.
++#    كا stays reachable through k + a (kayn = كاين).
++ka	ك	0.85	I	MAG	-	
++ka	كا	0.15	I	MAG	VOWEL	
