@@ -3,8 +3,8 @@
 Measured with `scripts/eval.sh` (`build/rust/release/kanmli-eval`), offline, with the model
 `models/type3arabi.dat` (SHA-256 ee62d19a…a9bb). Each cell: the expected word is the first choice /
 among the first three. No context, nothing learned, diacritics ignored, any listed spelling counts (as
-upstream's `t3a-cli eval`). The default word list is used as the app uses it; in version 0.4.0 it is
-empty, so the numbers are the engine's own.
+upstream's `t3a-cli eval`). The default word list is used as the app uses it: empty in version 0.4.0,
+183 reviewed rows from version 0.4.1.
 
 Dialects: **Darija** = 0.80 Maghrebi + 0.15 standard Arabic (+ 0.0125 each other dialect);
 **Standard Arabic** = 0.95 standard Arabic; Egyptian, Levantine, Gulf and Iraqi = 0.80 on that dialect
@@ -21,6 +21,23 @@ Dialects: **Darija** = 0.80 Maghrebi + 0.15 standard Arabic (+ 0.0125 each other
 
 Nothing from a list was copied into rules, phrases or shortcuts: the engine changes below are spelling
 conventions, and every one was checked against all the lists at once.
+
+## Version 0.4.1: the default word list
+
+`data/default-words.tsv` now holds 183 rows (105 Darija words, 78 names), each reviewed by a Darija
+speaker. Every one of them comes first when typed (183 of 183 in Darija; the 78 names also in Standard
+Arabic); without the list, 2 of them did.
+
+| list | Darija | Standard Arabic |
+|---|---|---|
+| darija-182 | 95.1% / 98.9% (same) | 74.7% / 95.6% (`tanja` طنجة now 3rd) |
+| standard-arabic-59 | 86.4% / 96.6% (same) | 91.5% / 98.3% (same) |
+| darija-dev-60 | 88.3% / 98.3% (was 83.3%: `b3id`, `khawi`, `wlad` are listed) | 66.7% / 93.3% (same) |
+| held-out Darija (104) | 85.6% / 96.2% (was 97.1%: `ddraham` now gives دراهم 3rd instead of الدراهم) | 65.4% / 87.5% (same) |
+| held-out standard Arabic (55) | 76.4% / 94.5% (same) | 85.5% / 98.2% (same) |
+
+A listed word also gets a small lift under other spellings (the list is recorded like a learned
+choice), which is what moved `tanja` up and `ddraham`'s article form down.
 
 ## Version 0.4.0
 

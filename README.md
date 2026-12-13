@@ -78,21 +78,24 @@ correct comes first in every dialect.
 
 ## Accuracy
 
-Measured with `scripts/eval.sh`: the expected word is the first choice / among the first three; nothing
-learned, no context.
+Measured with `scripts/eval.sh` (version 0.4.1, with the default word list): the expected word is the
+first choice / among the first three; nothing learned, no context.
 
 | list | Darija | Standard Arabic |
 |---|---|---|
-| 182 Darija words (`eval/lists/darija-182.tsv`) | **95.1% / 98.9%** | 74.7% / 95.1% |
+| 182 Darija words (`eval/lists/darija-182.tsv`) | **95.1% / 98.9%** | 74.7% / 95.6% |
 | 59 standard Arabic words (`eval/lists/standard-arabic-59.tsv`) | 86.4% / 96.6% | **91.5% / 98.3%** |
-| 60 Darija words written for tuning (`eval/lists/darija-dev-60.tsv`) | 83.3% / 98.3% | 66.7% / 93.3% |
-| 104 held-out Darija words (not in the repository) | **85.6% / 97.1%** | 65.4% / 87.5% |
+| 60 Darija words written for tuning (`eval/lists/darija-dev-60.tsv`) | 88.3% / 98.3% ¹ | 66.7% / 93.3% |
+| 104 held-out Darija words (not in the repository) | **85.6% / 96.2%** | 65.4% / 87.5% |
 | 55 held-out standard Arabic words (not in the repository) | 76.4% / 94.5% | **85.5% / 98.2%** |
 
 The unmodified Type3arabi 1.1.5 engine gives 89.6% / 96.2% on the Darija list (Maghrebi) and 83.1% / 96.6%
 on the standard list (standard Arabic). The three lists above were used to tune Kanmli. The two held-out
 lists are kept out of the repository so that they stay unseen while the engine is tuned: they only
 measure. No answer from any list was copied into the engine's rules.
+
+¹ Three of its spellings (`b3id`, `khawi`, `wlad`) are in the default word list, which is why it rose from
+83.3%. The word list covers no spelling of the other four lists.
 
 For Egyptian, Levantine, Gulf and Iraqi the only test rows are upstream's own small sets (41, 87, 18 and
 7 rows): Kanmli gives the same results as the unmodified engine there, except Egyptian, which gains
@@ -103,9 +106,11 @@ For Egyptian, Levantine, Gulf and Iraqi the only test rows are upstream's own sm
 Kanmli ranks words in layers. From the bottom:
 
 1. **The engine** (Type3arabi's model with Kanmli's changes).
-2. **The default word list** that ships with the app (`data/default-words.tsv`): everyday words and
-   names, each for the dialects it names. For a listed spelling, the listed word comes first, also when
-   the dictionary does not have it.
+2. **The default word list** that ships with the app (`data/default-words.tsv`): 183 everyday Darija
+   words and Moroccan names (first names, family names, cities and countries), each checked by a
+   Darija speaker. Words apply in Darija; names in every dialect. For a listed spelling, the listed word
+   comes first, also when the dictionary does not have it. A listed word also gets a small lift when
+   it is typed with another spelling.
 3. **A base writing profile**, if you load one (below).
 4. **Your own learning**, which always wins: where you picked, corrected or turned down a word for a
    spelling, the layers under it no longer decide that spelling.

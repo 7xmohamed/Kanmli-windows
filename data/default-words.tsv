@@ -4,8 +4,8 @@
 #
 # One row per spelling, four columns separated by tabs:
 #   latin     the spelling as typed: one word (letters, the digits 2 3 5 6 7 8 9, ')
-#   arabic    the word in Arabic script, letters and harakat only (a two-word name such as عبد الله
-#             may have one space)
+#   arabic    the word in Arabic script, letters and harakat only (a name or set phrase of up to
+#             three words, such as عبد الله or ما شاء الله, may have single spaces)
 #   kind      word or name
 #   dialects  where the row applies: MAG (Darija), MSA, EGY, LEV, GLF, IRQ, several separated by
 #             commas, or all
@@ -13,3 +13,186 @@
 # The list is checked when the app is built (scripts/build.sh): a problem stops the build, with its line.
 # Lines starting with # are notes.
 latin	arabic	kind	dialects
+lah	الله	word	MAG
+llah	الله	word	MAG
+hamdoullah	الحمد لله	word	MAG
+machaallah	ما شاء الله	word	MAG
+astaghfirollah	أستغفر الله	word	MAG
+tfaddal	تفضل	word	MAG
+bsahtek	بصحتك	word	MAG
+slm	سلام	word	MAG
+wah	واه	word	MAG
+wayli	وايلي	word	MAG
+iwa	إيوا	word	MAG
+yalah	يالله	word	MAG
+hania	هانية	word	MAG
+imta	إمتى	word	MAG
+mama	ماما	word	MAG
+weldi	ولدي	word	MAG
+wladi	ولادي	word	MAG
+rajel	راجل	word	MAG
+3ammi	عمي	word	MAG
+jedda	جدة	word	MAG
+3aila	عائلة	word	MAG
+3ailti	عائلتي	word	MAG
+wlad	ولاد	word	MAG
+m3allem	معلم	word	MAG
+ostad	أستاذ	word	MAG
+ftour	فطور	word	MAG
+tajine	طاجين	word	MAG
+tajin	طاجين	word	MAG
+couscous	كسكسو	word	MAG
+harira	حريرة	word	MAG
+bissara	بيصارة	word	MAG
+batata	بطاطا	word	MAG
+matecha	مطيشة	word	MAG
+bsla	بصلة	word	MAG
+touma	تومة	word	MAG
+banan	بنان	word	MAG
+bid	بيض	word	MAG
+jben	جبن	word	MAG
+tabla	طبلة	word	MAG
+werka	ورقة	word	MAG
+sebbat	صباط	word	MAG
+kebbout	كبوط	word	MAG
+9amija	قميجة	word	MAG
+tobis	طوبيس	word	MAG
+tran	تران	word	MAG
+jame3	جامع	word	MAG
+drahem	دراهم	word	MAG
+taman	ثمن	word	MAG
+m3ettel	معطل	word	MAG
+jaw	جاو	word	MAG
+katdir	كتدير	word	MAG
+klit	كليت	word	MAG
+nod	نوض	word	MAG
+nodt	نضت	word	MAG
+3awni	عاوني	word	MAG
+sifet	صيفط	word	MAG
+sifetli	صيفطلي	word	MAG
+3ayet	عيط	word	MAG
+3ayetli	عيطلي	word	MAG
+9der	قدر	word	MAG
+9dert	قدرت	word	MAG
+kemmel	كمل	word	MAG
+dhek	ضحك	word	MAG
+dhekt	ضحكت	word	MAG
+t9elle9	تقلق	word	MAG
+t9elle9t	تقلقت	word	MAG
+7awel	حاول	word	MAG
+7et	حط	word	MAG
+sa3ib	صعيب	word	MAG
+s3ib	صعيب	word	MAG
+sahel	ساهل	word	MAG
+3amer	عامر	word	MAG
+khawi	خاوي	word	MAG
+ghlid	غليض	word	MAG
+b3id	بعيد	word	MAG
+t9il	ثقيل	word	MAG
+khder	خضر	word	MAG
+byed	بيض	word	MAG
+sfer	صفر	word	MAG
+drif	ضريف	word	MAG
+mrida	مريضة	word	MAG
+tmenya	ثمانية	word	MAG
+tes3oud	تسعود	word	MAG
+miya	مية	word	MAG
+lekher	لخر	word	MAG
+aw	أو	word	MAG
+m3ahom	معاهم	word	MAG
+m3ah	معاه	word	MAG
+9eddam	قدام	word	MAG
+mor	مور	word	MAG
+west	وسط	word	MAG
+kima	كيما	word	MAG
+7all	حال	word	MAG
+hdra	هضرة	word	MAG
+soual	سؤال	word	MAG
+3in	عين	word	MAG
+7yat	حيات	word	MAG
+fer9a	فرقة	word	MAG
+tsawr	تصاور	word	MAG
+facebook	فيسبوك	word	MAG
+whatsapp	واتساب	word	MAG
+message	ميساج	word	MAG
+darija	داريجة	word	MAG
+fransawia	فرنساوية	word	MAG
+negliza	نݣليزية	word	MAG
+omar	عمر	name	all
+ali	علي	name	all
+othmane	عثمان	name	all
+ismail	إسماعيل	name	all
+said	سعيد	name	all
+abdelkader	عبد القادر	name	all
+abderrahim	عبد الرحيم	name	all
+abdessamad	عبد الصمد	name	all
+mustapha	مصطفى	name	all
+driss	إدريس	name	all
+tarik	طارق	name	all
+adil	عادل	name	all
+reda	رضا	name	all
+fouad	فؤاد	name	all
+aziz	عزيز	name	all
+salah	صلاح	name	all
+taha	طه	name	all
+rayan	ريان	name	all
+imad	عماد	name	all
+lahcen	لحسن	name	all
+moha	موحا	name	all
+fatima	فاطمة	name	all
+fatimazahra	فاطمة الزهراء	name	all
+fatiha	فتيحة	name	all
+salma	سلمى	name	all
+imane	إيمان	name	all
+nadia	نادية	name	all
+laila	ليلى	name	all
+leila	ليلى	name	all
+naima	نعيمة	name	all
+houda	هدى	name	all
+asmae	أسماء	name	all
+kawtar	كوثر	name	all
+souad	سعاد	name	all
+rajae	رجاء	name	all
+chaimae	شيماء	name	all
+doha	ضحى	name	all
+bouchra	بشرى	name	all
+wafae	وفاء	name	all
+hafsa	حفصة	name	all
+loubna	لبنى	name	all
+mouna	منى	name	all
+saida	سعيدة	name	all
+mina	مينة	name	all
+rkia	رقية	name	all
+casa	كازا	name	all
+casablanca	كازابلانكا	name	all
+rabat	الرباط	name	all
+fes	فاس	name	all
+tanger	طنجة	name	all
+agadir	أكادير	name	all
+kenitra	القنيطرة	name	all
+mohammedia	المحمدية	name	all
+khouribga	خريبكة	name	all
+benimellal	بني ملال	name	all
+nador	الناظور	name	all
+essaouira	الصويرة	name	all
+souira	الصويرة	name	all
+laayoune	العيون	name	all
+dakhla	الداخلة	name	all
+chaouen	الشاون	name	all
+larache	العرائش	name	all
+marikan	مريكان	name	all
+italia	إيطاليا	name	all
+talian	الطاليان	name	all
+so3oudia	السعودية	name	all
+alaoui	العلوي	name	all
+chraibi	الشرايبي	name	all
+amrani	العمراني	name	all
+naciri	الناصري	name	all
+ouazzani	الوزاني	name	all
+benali	بنعلي	name	all
+cherkaoui	الشرقاوي	name	all
+sahraoui	الصحراوي	name	all
+tahiri	الطاهري	name	all
+lahlou	لحلو	name	all
+sqalli	الصقلي	name	all
+elotmani	العثماني	name	all

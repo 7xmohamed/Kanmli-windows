@@ -8,8 +8,8 @@
 //! header `latin	arabic	kind	dialects`; then one row per spelling:
 //!
 //! - `latin`: the spelling as typed, one word (letters, the digits used for Arabic sounds, `'`).
-//! - `arabic`: the word in Arabic script (letters and harakat). A name of two words, such as عبد الله,
-//!   may have one space between them.
+//! - `arabic`: the word in Arabic script (letters and harakat). A name or a set phrase of up to three
+//!   words, such as عبد الله or ما شاء الله, may have single spaces between them.
 //! - `kind`: `word` or `name`.
 //! - `dialects`: where the row applies: `MAG` (Darija), `MSA`, `EGY`, `LEV`, `GLF`, `IRQ`, several
 //!   separated by commas, or `all`.
@@ -71,11 +71,12 @@ impl std::fmt::Display for Problem {
     }
 }
 
-/// Arabic letters and harakat only (U+0621–U+064A letters, U+064B–U+0652 and U+0670 marks, and the
-/// extended letters U+0671–U+06D3), one word or two separated by one space.
+/// Arabic letters and harakat only (U+0621–U+064A letters, U+064B–U+0652 and U+0670 marks, the
+/// extended letters U+0671–U+06D3 and the Arabic Supplement letters U+0750–U+077F, such as the
+/// Moroccan ݣ), up to three words separated by single spaces.
 pub fn is_arabic_text(s: &str) -> bool {
     let parts: Vec<&str> = s.split(' ').collect();
-    parts.len() <= 2
+    parts.len() <= 3
         && parts.iter().all(|p| {
             let letters = p.chars().filter(|c| is_letter(*c)).count();
             letters > 0 && p.chars().all(|c| is_letter(c) || is_mark(c))
@@ -84,6 +85,7 @@ pub fn is_arabic_text(s: &str) -> bool {
 
 fn is_letter(c: char) -> bool {
     ('\u{0621}'..='\u{063A}').contains(&c) || ('\u{0641}'..='\u{064A}').contains(&c) || ('\u{0671}'..='\u{06D3}').contains(&c)
+        || ('\u{0750}'..='\u{077F}').contains(&c)
 }
 
 fn is_mark(c: char) -> bool {
@@ -151,7 +153,7 @@ impl Words {
                 bad.push(format!("“{latin}” is not one typed word (letters, the digits 2 3 5 6 7 8 9, ')"));
             }
             if !is_arabic_text(arabic) {
-                bad.push(format!("“{arabic}” is not Arabic script only (letters and harakat, at most one space)"));
+                bad.push(format!("“{arabic}” is not Arabic script only (letters and harakat, up to three words)"));
             } else if arabic.len() > MAX_WORD_BYTES {
                 bad.push("the Arabic is too long".into());
             }
@@ -293,5 +295,17 @@ mod tests {
         // A header alone is a valid, empty list.
         let (w, p) = Words::parse("# notes\nlatin\tarabic\tkind\tdialects\n");
         assert!(w.is_empty() && p.is_empty());
+    }
+
+    #[test]
+    fn phrases_of_up_to_three_words_and_moroccan_letters_are_arabic() {
+        assert!(is_arabic_text("ما شاء الله"));
+        assert!(is_arabic_text("عبد الله"));
+        assert!(is_arabic_text("نݣليزية"));
+        assert!(is_arabic_text("ڭال"));
+        assert!(!is_arabic_text("لا حول ولا قوة"), "four words");
+        assert!(!is_arabic_text("ما  شاء"), "two spaces in a row");
+        assert!(!is_arabic_text("ما شاء "), "a trailing space");
+        assert!(!is_arabic_text("salam"));
     }
 }
