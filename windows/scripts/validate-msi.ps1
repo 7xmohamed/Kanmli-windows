@@ -73,7 +73,7 @@ try {
     Write-Host "== Registration"
     foreach ($id in "RegisterX64", "RegisterX86") {
         $ca = @(Nodes "//w:CustomAction" | Where-Object { $_.Id -eq $id })
-        Check ($ca.Count -eq 1 -and $ca[0].Execute -eq "deferred" -and $ca[0].ExeCommand -match 'regsvr32') "$id: elevated regsvr32"
+        Check ($ca.Count -eq 1 -and $ca[0].Execute -eq "deferred" -and $ca[0].ExeCommand -match 'regsvr32') "${id}: elevated regsvr32"
     }
     Check (@(Nodes "//w:CustomAction[@Id='EnableProfile']").Count -eq 1) "EnableProfile adds only Kanmli's own tip"
     Check (@(Nodes "//w:CustomAction[@Id='DisableProfile']").Count -eq 1) "DisableProfile removes only Kanmli's own tip"
