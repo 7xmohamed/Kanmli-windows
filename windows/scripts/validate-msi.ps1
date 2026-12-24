@@ -82,6 +82,5 @@ try {
     if ($failed -gt 0) { throw "$failed MSI check(s) failed" }
     Write-Host "All MSI checks passed." -ForegroundColor Green
 } finally {
-    $db.Close()
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }
