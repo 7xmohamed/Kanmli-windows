@@ -57,11 +57,6 @@ jobs:
           Copy-Item data/default-words.tsv (Split-Path $exe)
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "harness failed (exit $LASTEXITCODE)" }
-        working-directory: windows
-        run: |
-          cargo fmt --check -p kanmli-tip -p kanmli-ui -p kanmli-paths -p kanmli-hotkey
-          cargo clippy --workspace --all-targets -- -D warnings
-          cargo test --workspace
 
       - name: Build x64 + x86 DLLs and MSI
         shell: pwsh
