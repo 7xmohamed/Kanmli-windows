@@ -35,17 +35,17 @@ jobs:
           dotnet tool install --global wix --version 5.0.2
           wix extension add -g WixToolset.UI.wixext/5.0.2
 
-      - name: Verify Rust code
+      - name: Fetch pinned model (SHA-256 checked)
+        shell: pwsh
+        run: ./windows/scripts/fetch-model.ps1 -Out target/type3arabi.dat
+
+      - name: Verify Rust code (including Darija typing over the real model)
         shell: pwsh
         working-directory: windows
         run: |
           cargo fmt --check -p kanmli-tip -p kanmli-ui -p kanmli-paths -p kanmli-hotkey
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
-
-      - name: Fetch pinned model (SHA-256 checked)
-        shell: pwsh
-        run: ./windows/scripts/fetch-model.ps1 -Out target/type3arabi.dat
 
       - name: Build x64 + x86 DLLs and MSI
         shell: pwsh

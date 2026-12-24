@@ -14,7 +14,7 @@ pub mod settings;
 pub mod traymenu;
 
 #[cfg(windows)]
-mod win;
+pub mod win;
 
 #[cfg(windows)]
 #[allow(unused_imports)]
