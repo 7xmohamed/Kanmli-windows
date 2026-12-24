@@ -1,0 +1,17 @@
+Language model license and attribution
+=======================================
+
+The file type3arabi.dat included with Kanmli is the Type3arabi language model
+(data version 2026120301), Copyright 2026 Hassan Obaida, licensed under the
+Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License
+(CC BY-NC-SA 4.0): https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+Credit: Type3arabi (https://github.com/ArabSeven/type3arabi).
+
+The model is for NON-COMMERCIAL USE ONLY. Kanmli as distributed includes this
+model and therefore may be used and shared for non-commercial purposes only.
+The Apache-2.0 license for Kanmli's code does not apply to the model.
+
+The third-party datasets the model was learned from, their licenses, authors and
+citation details are listed in DATASETS.md and TYPE3ARABI-NOTICE.md installed
+next to this file (also in vendor/type3arabi-1.1.5/ in the source repository).

@@ -1,0 +1,84 @@
+name: windows
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_RELEASE_DEBUG: "0"
+
+jobs:
+  build-msi:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.99.1
+        with:
+          targets: x86_64-pc-windows-msvc, i686-pc-windows-msvc
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: windows
+
+      - name: WiX 5.0.2
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix --version 5.0.2
+          wix extension add -g WixToolset.UI.wixext/5.0.2
+
+      - name: Verify Rust code
+        shell: pwsh
+        working-directory: windows
+        run: |
+          cargo fmt --check -p kanmli-tip -p kanmli-ui -p kanmli-paths -p kanmli-hotkey
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
+      - name: Fetch pinned model (SHA-256 checked)
+        shell: pwsh
+        run: ./windows/scripts/fetch-model.ps1 -Out target/type3arabi.dat
+
+      - name: Build x64 + x86 DLLs and MSI
+        shell: pwsh
+        run: ./windows/scripts/build-installer.ps1 -Data target/type3arabi.dat
+
+      - name: Validate MSI
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem target/installer -Filter "Kanmli-*-x64.msi" | Select-Object -First 1
+          ./windows/scripts/validate-msi.ps1 $msi.FullName
+
+      - name: TSF registration smoke test (x64)
+        shell: pwsh
+        run: |
+          $dll = (Resolve-Path "target/installer/payload/x64/kanmli_tip.dll").Path
+          $clsid = "{6B1E4C9A-3F2D-4E8B-9A71-2D5C8E7F0B31}"
+          $regsvr = "$env:SystemRoot\System32\regsvr32.exe"
+          $p = Start-Process $regsvr -ArgumentList "/s", "`"$dll`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "regsvr32 failed: $($p.ExitCode)" }
+          $profiles = @(Get-ChildItem "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile" -ErrorAction SilentlyContinue)
+          if ($profiles.Count -ne 1 -or $profiles[0].PSChildName -ne "0x00000401") {
+            throw "expected one ar-SA Kanmli profile, got $($profiles.PSChildName)"
+          }
+          if (Test-Path "HKLM:\SOFTWARE\Microsoft\CTF\TIP\{8A4B9277-1E2E-45E0-92A2-83FED833D8BF}") {
+            throw "Kanmli registration touched Type3arabi's CLSID"
+          }
+          $p = Start-Process $regsvr -ArgumentList "/s", "/u", "`"$dll`"" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "regsvr32 /u failed: $($p.ExitCode)" }
+          if (Test-Path "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid") { throw "TSF registration left behind" }
+
+      - name: Upload installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Kanmli-MSI
+          path: target/installer/Kanmli-*-x64.msi
+          if-no-files-found: error
