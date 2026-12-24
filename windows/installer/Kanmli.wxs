@@ -58,8 +58,8 @@
       </Component>
       <Component Id="UpstreamNotices">
         <File Id="Type3arabiNoticeFile" Name="TYPE3ARABI-NOTICE.md" Source="$(var.Payload)\TYPE3ARABI-NOTICE.md" KeyPath="yes" />
-        <File Id="DatasetsFile" Name="DATASETS.md" Source="$(var.Payload)\DATASETS.md" KeyPath="yes" />
-        <File Id="CopyrightFile" Name="COPYRIGHT.md" Source="$(var.Payload)\COPYRIGHT.md" KeyPath="yes" />
+        <File Id="DatasetsFile" Name="DATASETS.md" Source="$(var.Payload)\DATASETS.md" />
+        <File Id="CopyrightFile" Name="COPYRIGHT.md" Source="$(var.Payload)\COPYRIGHT.md" />
       </Component>
       <!-- Visible in Settings > Apps with Uninstall = this package in full UI (no custom dialog). -->
       <Component Id="ArpEntry">
