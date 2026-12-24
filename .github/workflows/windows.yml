@@ -47,6 +47,22 @@ jobs:
           cargo clippy --workspace --all-targets -- -D warnings
           cargo test --workspace
 
+      - name: TSF host harness (RichEdit, no installation)
+        shell: pwsh
+        run: |
+          cargo build -p kanmli-tip --example kanmli_harness --release --target x86_64-pc-windows-msvc --target-dir target/tip
+          if ($LASTEXITCODE -ne 0) { throw "harness build failed" }
+          $exe = "target/tip/x86_64-pc-windows-msvc/release/examples/kanmli_harness.exe"
+          Copy-Item target/type3arabi.dat (Split-Path $exe)
+          Copy-Item data/default-words.tsv (Split-Path $exe)
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "harness failed (exit $LASTEXITCODE)" }
+        working-directory: windows
+        run: |
+          cargo fmt --check -p kanmli-tip -p kanmli-ui -p kanmli-paths -p kanmli-hotkey
+          cargo clippy --workspace --all-targets -- -D warnings
+          cargo test --workspace
+
       - name: Build x64 + x86 DLLs and MSI
         shell: pwsh
         run: ./windows/scripts/build-installer.ps1 -Data target/type3arabi.dat
