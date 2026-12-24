@@ -58,15 +58,14 @@ fn darija_typing_with_candidates_in_notepad_model() {
     };
     let mut out = Vec::new();
     for word in "wach 3ndek lwa9t daba".split(' ') {
+        let mut typed = String::new();
         for ch in word.chars() {
             let action = route(!kn.list().is_empty(), Key::Char(ch), NONE);
             assert_eq!(action, Action::AppendChar(ch));
+            typed.push(ch);
             let list = kn.push_char(ch);
             assert!(!list.is_empty());
-            assert_eq!(
-                list.raw,
-                word.chars().take_while(|&c| c != ' ').collect::<String>()
-            );
+            assert_eq!(list.raw, typed);
             assert_eq!(list.dialect, "MAG");
             assert_eq!(list.items.last().unwrap().kind, "RawLatin");
         }
