@@ -184,9 +184,45 @@ fn tray_button(tm: &ITfThreadMgr) -> Option<ITfLangBarItemButton> {
     }
 }
 
-/// One line of the open right-click menu: (text, checked, grayed, submenu item count).
+/// One line of the open right-click menu: (text, checked, grayed, submenu item count). Submenu
+/// entries are collected too, as `Dialect > Darija (Moroccan)`.
 type MenuLine = (String, bool, bool, i32);
 static MENU_SEEN: std::sync::Mutex<Vec<MenuLine>> = std::sync::Mutex::new(Vec::new());
+
+/// Record one menu (and its submenus recursively) into `MENU_SEEN`.
+unsafe fn record_menu(menu: windows::Win32::UI::WindowsAndMessaging::HMENU, prefix: &str) {
+    for i in 0..GetMenuItemCount(Some(menu)).max(0) {
+        let mut buf = [0u16; 128];
+        let n = GetMenuStringW(menu, i as u32, Some(&mut buf), MF_BYPOSITION) as usize;
+        let label = String::from_utf16_lossy(&buf[..n]);
+        let state = GetMenuState(menu, i as u32, MF_BYPOSITION);
+        let sub = GetSubMenu(menu, i);
+        let sub_n = if sub.is_invalid() {
+            0
+        } else {
+            GetMenuItemCount(Some(sub))
+        };
+        let text = if prefix.is_empty() {
+            label.clone()
+        } else {
+            format!("{prefix} > {label}")
+        };
+        MENU_SEEN.lock().unwrap().push((
+            text,
+            state & MF_CHECKED.0 != 0,
+            state & MF_GRAYED.0 != 0,
+            sub_n,
+        ));
+        if !sub.is_invalid() {
+            let path = if label.is_empty() {
+                prefix.to_string()
+            } else {
+                label
+            };
+            record_menu(sub, &path);
+        }
+    }
+}
 
 /// Timer callback inside the menu's modal loop: record the items, then close the menu.
 unsafe extern "system" fn read_and_close_menu(_: HWND, _: u32, id: usize, _: u32) {
@@ -200,24 +236,7 @@ unsafe extern "system" fn read_and_close_menu(_: HWND, _: u32, id: usize, _: u32
             let menu = windows::Win32::UI::WindowsAndMessaging::HMENU(
                 SendMessageW(h, MN_GETHMENU, None, None).0 as *mut _,
             );
-            let mut seen = MENU_SEEN.lock().unwrap();
-            for i in 0..GetMenuItemCount(Some(menu)).max(0) {
-                let mut buf = [0u16; 128];
-                let n = GetMenuStringW(menu, i as u32, Some(&mut buf), MF_BYPOSITION) as usize;
-                let state = GetMenuState(menu, i as u32, MF_BYPOSITION);
-                let sub = GetSubMenu(menu, i);
-                let sub_n = if sub.is_invalid() {
-                    0
-                } else {
-                    GetMenuItemCount(Some(sub))
-                };
-                seen.push((
-                    String::from_utf16_lossy(&buf[..n]),
-                    state & MF_CHECKED.0 != 0,
-                    state & MF_GRAYED.0 != 0,
-                    sub_n,
-                ));
-            }
+            record_menu(menu, "");
             break;
         }
         after = Some(h);
@@ -262,26 +281,22 @@ fn check_tray(tm: &ITfThreadMgr) -> Result<(), String> {
     pump();
     let seen = MENU_SEEN.lock().unwrap().clone();
     println!("  tray menu: {seen:?}");
-    let ok = seen.iter().any(|l| l.0.starts_with("Darija (Moroccan)"))
-        && seen.iter().any(|l| l.0.starts_with("Standard Arabic"))
-        && seen.iter().any(|l| l.0.starts_with("Egyptian"))
-        && seen.iter().any(|l| l.0.starts_with("Automatic"))
-        && seen.iter().any(|l| l.0.starts_with("French (AZERTY)"))
-        && seen.iter().any(|l| l.0.starts_with("US (QWERTY)"))
-        && seen
-            .iter()
-            .any(|l| l.0.starts_with("Digit row gives 2 3 5 6 7 8 9"))
-        && seen
-            .iter()
-            .any(|l| l.0.starts_with("Learn from my choices"))
-        && seen.iter().any(|l| l.0.starts_with("About Kanmli"))
+    let ok = seen.iter().any(|l| l.0.contains("Darija (Moroccan)"))
+        && seen.iter().any(|l| l.0.contains("Standard Arabic"))
+        && seen.iter().any(|l| l.0.contains("Egyptian"))
+        && seen.iter().any(|l| l.0.contains("Automatic"))
+        && seen.iter().any(|l| l.0.contains("French (AZERTY)"))
+        && seen.iter().any(|l| l.0.contains("US (QWERTY)"))
+        && seen.iter().any(|l| l.0.contains("Digit row gives 2 3 5 6 7 8 9"))
+        && seen.iter().any(|l| l.0.contains("Learn from my choices"))
+        && seen.iter().any(|l| l.0.contains("About Kanmli"))
         && seen.iter().any(|l| l.3 == 7)
         && seen.iter().any(|l| l.3 == 3)
-        // Enabled where a click must work: dialects/letters/toggles/About. Only the two
-        // informational lines at the bottom are grayed on purpose (separators read as grayed).
-        && !seen.iter().any(|l| l.0.starts_with("Darija") && l.2)
-        && !seen.iter().any(|l| l.0.starts_with("Digit row") && l.2)
-        && !seen.iter().any(|l| l.0.starts_with("About Kanmli") && l.2);
+        // Darija is checked by default; only the two informational lines are grayed on purpose
+        // (separators read as grayed).
+        && seen.iter().any(|l| l.0.contains("Darija (Moroccan)") && l.1 && !l.2)
+        && !seen.iter().any(|l| l.0.contains("Digit row") && l.2)
+        && !seen.iter().any(|l| l.0.contains("About Kanmli") && l.2);
     if ok {
         Ok(())
     } else {
