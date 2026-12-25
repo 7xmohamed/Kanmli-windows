@@ -1,263 +1,172 @@
-# Kanmli
+# Kanmli for Windows
 
-**Kanmli** (كنملي, "I dictate" in Darija) is a Mac keyboard for writing Arabic in Latin letters. Type
-Arabizi (`wach 3ndek lwa9t daba`) and get Arabic script (واش عندك الوقت دابا). The most likely word is
-already picked, so Space is usually enough. It leans toward Moroccan Darija, with standard Arabic one
-shortcut away. It works offline: there is no network code, and what it learns stays on your Mac.
+**Kanmli** (كنملي, "I dictate" in Darija) is a Windows keyboard for writing Arabic in Latin letters.
+Type Arabizi (`wach 3ndek lwa9t daba`) and get Arabic script (واش عندك الوقت دابا). The most likely
+word is picked for you, so Space is usually enough. It leans toward Moroccan Darija, with standard
+Arabic and four other dialects one shortcut away. It installs as a real Windows keyboard (a TSF text
+input processor, x64 and x86), works in every app, and is 100% offline: there is no network code, and
+what it learns stays on your PC.
 
-It is a native input method around the open-source
-[Type3arabi](https://github.com/ArabSeven/type3arabi) engine (Rust), with Kanmli's own changes for
-Darija, learning from your corrections, and writing profiles you can share: Swift/InputMethodKit on
-macOS 13 or newer (Apple silicon and Intel), and a Windows Text Services Framework (TSF) keyboard on
-Windows 10 and 11 (x64 and x86). The installed Windows keyboard is 100% offline.
+It is a port of [Kanmli for macOS](https://github.com/marouane53/Kanmli) to Windows, sharing the same
+Rust core (`core/`) around the open-source [Type3arabi](https://github.com/ArabSeven/type3arabi)
+engine. The Windows keyboard is adapted from Type3arabi's own TSF keyboard (vendored in
+`vendor/type3arabi-1.1.5`) with new identities, so it never clashes with Type3arabi.
 
-## Install from a release
+## Install
 
-1. Download `Kanmli-<version>.zip` from the [Releases](https://github.com/marouane53/Kanmli/releases)
-   page and double-click it. You get a folder named `Kanmli`.
-2. Open Terminal (Applications → Utilities → Terminal), type `bash` and a space, drag `install.sh` from
-   the `Kanmli` folder onto the Terminal window, and press Return.
+1. Download **`Kanmli-<version>-x64.msi`** from the
+   [Releases](https://github.com/7xmohamed/Kanmli-windows/releases) page and double-click it. Accept
+   the SmartScreen prompt ("More info → Run anyway") if it appears; the installer is not code-signed
+   yet.
+2. The installer needs administrator rights and registers the keyboard for all users. It adds **only
+   the Kanmli entry under Arabic (Morocco)** — your other languages and keyboards are untouched.
+3. Restart apps that are already open (or sign out and back in): a keyboard DLL is loaded per app.
+4. Press **Win+Space** and choose **Arabic (Morocco) · Kanmli**, then type in Notepad.
 
-   The script copies `Kanmli.app` to `~/Library/Input Methods` and registers it. Kanmli is not
-   notarised by Apple, and macOS refuses to start a downloaded app that is not; the script removes the
-   "downloaded from the internet" mark from `Kanmli.app` only.
-3. If **Kanmli** is not in the input menu of the menu bar yet: System Settings → Keyboard → Text Input →
-   Input Sources → Edit… → **+** → Arabic → **Kanmli** → Add.
-4. Choose Kanmli in the input menu (or cycle with the 🌐/fn key or ⌃Space). If typing does nothing, log
-   out and back in once.
+Uninstall from Settings → Apps. It removes only Kanmli's entry and keeps your learned words
+(`%LOCALAPPDATA%\Kanmli`).
 
 ## Typing
 
-While you type a word, the Latin stays underlined in the text and a list of Arabic words opens under it,
-the best one highlighted.
+While you type a word, the Latin stays underlined in the text and a list of Arabic words opens under
+it, the best one highlighted.
 
 | Key | What it does |
 |---|---|
 | Space | insert the highlighted word and a space |
 | Enter | insert the highlighted word, no space |
 | ↓ ↑, Tab, Shift+Tab | highlight another word (↓ past the fifth shows the whole list) |
-| Option+1 … Option+9 | insert word 1 … 9 of the list |
+| Alt+1 … Alt+9 | insert word 1 … 9 of the list |
 | Esc | keep the Latin exactly as typed |
 | Shift+Space | keep the Latin as typed, plus a space (for names, French or English words) |
-| Backspace | while typing: edit the Latin. Right after a word: the first Backspace removes the space, the second brings the word back with its list, so you can pick another (in apps that allow it) |
+| Backspace | while typing: edit the Latin. Right after a word: the first Backspace removes the space, the second brings the word back with its list |
 | `,` `;` `?` | become `،` `؛` `؟` after an Arabic word |
 | digits only | a number stays a number (`2026`) |
-| ⌃⇧D | switch between the last two dialects you used |
+| Ctrl+Shift+D | switch between the last two dialects you used |
 | click a word | insert it |
 
-**Letters and the digit row.** Kanmli reads every key through your Latin layout, so on French AZERTY the
-letters land where the French layout puts them. The Kanmli menu chooses **Letters: French (AZERTY)**,
-**US (QWERTY)**, or **follow my last Latin keyboard**. On AZERTY, **Digit row gives 2 3 5 6 7 8 9 without
-Shift** (on by default) makes the keys of `é " ( - è _ ç` type the digits Arabizi uses, with Shift for the
-characters; the `'` key stays the apostrophe (for `3'`, `7'`).
+**Letters and the digit row.** Kanmli translates the physical keys itself, so French AZERTY and US
+QWERTY both work regardless of which Latin layout Windows has loaded. The Kanmli menu (right-click
+the input indicator) chooses **Letters: French (AZERTY)**, **US (QWERTY)**, or **follow my last Latin
+keyboard**. On AZERTY, **Digit row gives 2 3 5 6 7 8 9 without Shift** (on by default) makes the keys
+of `é " ( - è _ ç` type the digits Arabizi uses, with Shift for the characters; the `'` key stays the
+apostrophe (for `3'`, `7'`).
 
-**Right to left.** An input method cannot change a text field's direction. In Mac apps (TextEdit, Notes,
-Mail, Pages), **⌘⌃←** makes the paragraph right-to-left. In browser text fields: right-click → Writing
-Direction → Right to Left. The candidate list is drawn right to left.
+**Right to left.** A keyboard cannot change a text field's direction. Set it in the app (for example
+in Word: Ctrl+Shift on the right side of the keyboard; in a browser: right-click → Writing direction).
 
 ## Dialects: Darija first
 
-The **Dialect** section of the Kanmli menu (in the input menu, while Kanmli is selected) offers:
+The **Dialect** section of the Kanmli menu offers:
 
-- **Darija (Moroccan)**, the default. Moroccan spelling conventions come first: the article where Darija
-  writes it (الخدمة for `lkhedma`, but لبن for `lben`; الدار for `ddar`), long vowels
-  written out (بارد for `bared`, جار for `jar`), the verbal prefix `ka` as ك (كنبغي for `kanbghi`), the
-  feminine `-a` as ة (كاينة for `kayna`), and words typical of Darija ahead of words shared with standard
-  Arabic (والو for `walo`, اش for `ach`). Standard Arabic typed in Darija still mostly works.
+- **Darija (Moroccan)**, the default. Moroccan spelling conventions come first (الخدمة for
+  `lkhedma` but لبن for `lben`, بارد for `bared`, كنبغي for `kanbghi`, والو for `walo`).
 - **Standard Arabic**: standard spelling first (متى for `mata`, سؤال for `su2al`).
-- **Egyptian**, **Levantine**, **Gulf**, **Iraqi**: the engine's model for that dialect, with Kanmli's
-  general changes only. Kanmli has not tuned these four, and has no test lists of its own for them (see
-  Accuracy).
+- **Egyptian, Levantine, Gulf, Iraqi**: the engine's model for that dialect, with Kanmli's general
+  changes only (not tuned by Kanmli).
 - **Automatic**: guesses the dialect from the words you commit.
 
-**⌃⇧D** switches between the dialect you use and the one you used before it (Darija ⇄ Standard Arabic
-at first; choose Egyptian in the menu and ⌃⇧D switches Egyptian ⇄ Darija). The choice is remembered. The
-candidate list shows the dialect at the bottom (دارجة · Darija).
-
-What Kanmli learns from you is filed under the Latin spelling, not the dialect: a word you pick or
-correct comes first in every dialect.
-
-## Accuracy
-
-Measured with `scripts/eval.sh` (version 0.4.1, with the default word list): the expected word is the
-first choice / among the first three; nothing learned, no context.
-
-| list | Darija | Standard Arabic |
-|---|---|---|
-| 182 Darija words (`eval/lists/darija-182.tsv`) | **95.1% / 98.9%** | 74.7% / 95.6% |
-| 59 standard Arabic words (`eval/lists/standard-arabic-59.tsv`) | 86.4% / 96.6% | **91.5% / 98.3%** |
-| 60 Darija words written for tuning (`eval/lists/darija-dev-60.tsv`) | 88.3% / 98.3% ¹ | 66.7% / 93.3% |
-| 104 held-out Darija words (not in the repository) | **85.6% / 96.2%** | 65.4% / 87.5% |
-| 55 held-out standard Arabic words (not in the repository) | 76.4% / 94.5% | **85.5% / 98.2%** |
-
-The unmodified Type3arabi 1.1.5 engine gives 89.6% / 96.2% on the Darija list (Maghrebi) and 83.1% / 96.6%
-on the standard list (standard Arabic). The three lists above were used to tune Kanmli. The two held-out
-lists are kept out of the repository so that they stay unseen while the engine is tuned: they only
-measure. No answer from any list was copied into the engine's rules.
-
-¹ Three of its spellings (`b3id`, `khawi`, `wlad`) are in the default word list, which is why it rose from
-83.3%. The word list covers no spelling of the other four lists.
-
-For Egyptian, Levantine, Gulf and Iraqi the only test rows are upstream's own small sets (41, 87, 18 and
-7 rows): Kanmli gives the same results as the unmodified engine there, except Egyptian, which gains
-(80.5% first choice against 75.6%). Every step and every miss: [results/accuracy.md](results/accuracy.md).
+**Ctrl+Shift+D** switches between the dialect you use and the one you used before (Darija ⇄ Standard
+Arabic at first). The choice is remembered. The candidate list shows the dialect at the bottom
+(دارجة · Darija).
 
 ## What it learns, and how
 
 Kanmli ranks words in layers. From the bottom:
 
 1. **The engine** (Type3arabi's model with Kanmli's changes).
-2. **The default word list** that ships with the app (`data/default-words.tsv`): 183 everyday Darija
-   words and Moroccan names (first names, family names, cities and countries), each checked by a
-   Darija speaker. Words apply in Darija; names in every dialect. For a listed spelling, the listed word
-   comes first, also when the dictionary does not have it. A listed word also gets a small lift when
-   it is typed with another spelling.
-3. **A base writing profile**, if you load one (below).
+2. **The default word list** that ships with the keyboard (`data/default-words.tsv`): everyday Darija
+   words and Moroccan names, each checked by a Darija speaker.
+3. **A base writing profile**, if one was loaded.
 4. **Your own learning**, which always wins: where you picked, corrected or turned down a word for a
    spelling, the layers under it no longer decide that spelling.
 
-**Your own learning.** Learning is on by default (menu: **Learn from my choices**).
+**Your own learning** is on by default (menu: **Learn from my choices**). Picking a word (arrows then
+Space, Alt+number, or a click) is remembered and comes first next time. A plain Space on the first
+word counts only as a light vote, dropped if you change the word right after. Fixing a word
+afterwards (Backspace twice to reopen it, or editing it in place) teaches the final word for the
+Latin you first typed. The menu's **Recently learned…** lists the last 20 things learned, with a way
+to remove one; **Forget everything I learned…** clears your own learning while keeping the base and
+the default word list.
 
-- **Picking a word** (arrows then Space, Option+number, or a click) is remembered: the next time you type
-  the same Latin, that word comes first.
-- **A plain Space on the first word** counts only as a light vote. It never outweighs a word you picked or
-  corrected, and it is dropped if you change the word right after.
-- **Fixing the word afterwards** teaches the final word for the Latin you first typed, within two minutes:
-  put the caret inside the Arabic word and type the missing letter (while you type one or two Latin
-  letters touching an Arabic word, the list offers letters: `i` → ي إ, `t` → ت ط ة, `s` → س ص …), or press
-  Backspace twice to reopen the word and pick another, or erase it and type it again. It learns only when
-  the final word is Arabic and close to the one it replaced.
-- **Recently learned…** lists the last 20 things learned, with a way to remove one. **Forget everything I
-  learned…** removes your own learning; the base and the default word list stay.
-- **First choice right: 93% of 412 words (last 7 days)** in the menu: how often the first suggestion was
-  the word you kept.
-
-**Writing profiles.** Kanmli can save what it learned from you as a writing profile, a small text file
-(`My writing.kanmli`) that another copy of Kanmli can use as its base, so it starts out knowing how you
-write. In the menu: **Save my writing…** (saves the profile and, next to it, a listing to read),
-**Use my writing as the base…**, **Load a writing profile…** (as the base, or added to your own learning),
-**Remove the base…**. A profile holds only what differs from Kanmli's own suggestions:
-
-- **chosen**: words you picked or corrected for a spelling, including your own words that are not in the
-  dictionary;
-- **rejected**: words you turned down;
-- **latin**: spellings you keep in Latin letters;
-- **often**: words you accepted with a plain Space at least 3 times and never changed.
-
-It has no dates, no text from around the cursor, and nothing about where or when you typed. It is plain
-text, one entry per line: delete a line to leave that entry out before you share it. Nothing in the base
-fades with time. To give someone a copy of Kanmli with your profile as its base, build it from source
-with `scripts/package.sh "My writing.kanmli"` (read the listing first: every entry goes to them).
+**Writing profiles.** The engine can save what it learned as a small text profile (`.kanmli`) another
+copy of Kanmli can use as its base. On Windows the profile files are engine-backed but the
+save/load dialogs are **not wired into the menu yet** — see [windows/STATUS.md](windows/STATUS.md).
 
 ## Privacy
 
-- No network code. Nothing you type leaves your Mac.
-- What is stored: pairs of (Latin you typed, Arabic word you chose or accepted), the words you turned
-  down, and per-day counts
-  (words typed, first suggestion kept, another picked, corrected), in
-  `~/Library/Application Support/Kanmli/user/`. The text around the caret is read only to see the word
-  you just edited; it is never stored.
-- macOS turns input methods off in password fields, so nothing is learned there.
-- Before it changes the base, Kanmli copies the folder to `~/Library/Application Support/Kanmli/backups/`
-  (the last 10 copies are kept). Settings are in the defaults domain `org.kanmli.inputmethod.Kanmli`.
-- A debug log exists for troubleshooting (`defaults write org.kanmli.inputmethod.Kanmli debug -bool
-  true`): key codes only, never the characters typed. It is off by default.
+- No network code. Nothing you type leaves your PC.
+- What is stored: pairs of (Latin you typed, Arabic word you chose or accepted) and per-day counts,
+  in `%LOCALAPPDATA%\Kanmli\user\`.
+- Password, PIN and number fields type Latin only and learn nothing; private (InPrivate/incognito)
+  fields type Arabic as usual but learn nothing.
+- Erase everything with the menu's **Forget everything I learned…**.
+
+## Accuracy
+
+Measured with the same Rust core on the 0.4.1 word lists (nothing learned, no context; expected word
+first / among the first three):
+
+| list | Darija | Standard Arabic |
+|---|---|---|
+| 182 Darija words | **95.1% / 98.9%** | 74.7% / 95.6% |
+| 59 standard Arabic words | 86.4% / 96.6% | **91.5% / 98.3%** |
+| 60 Darija words written for tuning | 88.3% / 98.3% | 66.7% / 93.3% |
+
+The unmodified Type3arabi 1.1.5 engine gives 89.6% / 96.2% on the Darija list and 83.1% / 96.6% on
+the standard list. Every miss: [results/accuracy.md](results/accuracy.md).
 
 ## Build from source
 
-Needs macOS 13 or newer, the Xcode command line tools (`xcode-select --install`), and
-[rustup](https://rustup.rs) (the Rust version is pinned in `core/rust-toolchain.toml`; rustup installs it).
+Everything is built in **GitHub Actions** (no local install needed): the
+[windows workflow](.github/workflows/windows.yml) runs on `windows-latest` on every push — tests (a
+Darija typing test over the real model, a TSF-host harness that types through the keyboard into a
+RichEdit without installing), the WiX MSI build, static MSI validation, and a register/unregister
+smoke test. Run it by hand with **Attach the MSI to the GitHub release** checked and the green
+build's MSI is published to the Releases page.
 
-```bash
-git clone https://github.com/marouane53/Kanmli.git
+To build locally on Windows you need [rustup](https://rustup.rs) (the toolchain is pinned in
+`windows/rust-toolchain.toml`), the Visual Studio Build Tools with the Windows SDK, and WiX 5.0.2
+(`dotnet tool install --global wix --version 5.0.2`). Then:
+
+```powershell
+.\windows\scripts\fetch-model.ps1                       # downloads the model, checks its SHA-256
+cargo test --manifest-path windows\Cargo.toml           # unit + integration tests
+powershell -ExecutionPolicy Bypass -File .\windows\scripts\build-installer.ps1
+powershell -ExecutionPolicy Bypass -File .\windows\scripts\dev-install.ps1
 ```
 
-```bash
-cd Kanmli && scripts/fetch-model.sh
-```
+`dev-install.ps1` builds the x64 and x86 DLLs, installs them to `%ProgramFiles%\Kanmli` with the
+model, default word list and licence files, registers the keyboard, and adds **only Kanmli's own tip
+under Arabic (Morocco)** — it never clears or rebuilds your language list.
+`dev-uninstall.ps1` removes only Kanmli's tip (and the ar-SA entry the very first release created).
 
-```bash
-scripts/build.sh
-```
+## The macOS app
 
-```bash
-scripts/install.sh
-```
+The macOS input method this project was ported from is still in the repository (`app/`, `core/`,
+`scripts/*.sh`); see [marouane53/Kanmli](https://github.com/marouane53/Kanmli) for macOS build and
+install instructions.
 
-- `scripts/fetch-model.sh` downloads the language model (62 MB) into `models/` and checks its SHA-256. It
-  is the only download; the model is not in the repository.
-- `scripts/build.sh` builds `build/Kanmli.app` for this Mac (`KANMLI_ARCHS="arm64 x86_64"` for both kinds
-  of Mac, once `rustup target add x86_64-apple-darwin` is done). It checks the default word list first.
-- `scripts/install.sh` copies it to `~/Library/Input Methods`, backs up your learned words first, and
-  registers it. `scripts/uninstall.sh` removes it and keeps your learned words (`--purge` deletes them).
-- `scripts/test.sh` runs every automated test, off screen: the Rust bridge (learning, layers, dialects,
-  profiles, word list), the input method's key handling driven by synthetic key presses on French and
-  US layouts, and both kinds of packaged copy started with an empty user folder.
-- `scripts/eval.sh` measures accuracy. With your own list (one word per line: the Latin, a Tab, the
-  Arabic you expect, alternatives separated by `|`), `scripts/eval.sh my-words.tsv` shows the score and
-  every miss; `--dialect egyptian` picks a dialect. `scripts/eval.sh --dialects` measures upstream's rows
-  for every dialect.
-- `scripts/package.sh` builds the release zip (`dist/Kanmli-<version>.zip`: the app, the install script,
-  `INSTALL.txt`, the licences). With a profile file, it builds a copy with that profile as its base.
+## Status and known limits
 
-**The default word list.** `data/default-words.tsv`, one row per spelling, four columns separated by tabs:
-the Latin as typed, the Arabic (letters and harakat; a two-word name may have one space), `word` or
-`name`, and the dialects it applies to (`MAG` for Darija, `MSA`, `EGY`, `LEV`, `GLF`, `IRQ`, several
-separated by commas, or `all`). `scripts/build.sh` checks it and stops at a problem, with its line: a
-column missing, a character that is not Arabic, or two rows that give different words for the same
-spelling and dialect. In this version the list is empty. A listed word is matched on the whole typed
-spelling only: it is not found behind a prefix typed in the same word (`w`, `b`, `l`, `f`, the article).
+- CI proves the code builds and the keyboard logic works end-to-end in a real TSF host, but **it
+  cannot prove typing feels right in real apps**: [windows/TESTING.md](windows/TESTING.md) is the
+  manual checklist (Notepad, Word, browser, Start search, AZERTY digit row, learning, uninstall).
+  [windows/STATUS.md](windows/STATUS.md) records what is done, untested and missing.
+- Engine limits inherited from the macOS app: prefixes/suffixes the model has not seen (`ma…ch`,
+  `-k`, `-ha`), long `i` in Darija (correct the word once and it is remembered), and Egyptian/
+  Levantine/Gulf/Iraqi are not tuned.
+- Windows-specific: writing-profile save/load dialogs are not wired into the menu yet; the installer
+  is not code-signed; ARM64 is not built.
 
 ## Licences and credits
 
 - Kanmli's own code: Apache-2.0 ([LICENSE](LICENSE), [NOTICE](NOTICE)).
 - The engine: [Type3arabi](https://github.com/ArabSeven/type3arabi) 1.1.5 by Hassan Obaida and the
-  Type3arabi contributors, Apache-2.0, in `vendor/type3arabi-1.1.5`. Kanmli changed it; every change is in
-  `vendor/patches/kanmli-engine.patch` and explained in [vendor/README.md](vendor/README.md).
-- The language model `type3arabi.dat`: Type3arabi's, **CC BY-NC-SA 4.0**, credit Type3arabi. It may be
-  used for **non-commercial purposes only**, so Kanmli with the model may not be sold. The datasets it was
-  learned from are listed in `vendor/type3arabi-1.1.5/NOTICE.md` and `DATASETS.md`. The licence files
-  ship inside the app (`Contents/Resources/Licenses`) and in every release zip.
-
-## Windows
-
-Kanmli's Windows keyboard is a TSF text input processor in `windows/`, adapted from the vendored
-Type3arabi Windows keyboard with **its own CLSID and profile GUID** (it never replaces or clashes
-with Type3arabi). It uses the same `core/` Rust engine as the macOS app: Darija by default, the same
-key behavior, candidate list, learning, default word list and writing profiles. French AZERTY and US
-QWERTY both work, including the AZERTY digit-row option. Settings live in a small right-click menu on
-the Kanmli input indicator (no Tauri settings app).
-
-Build the installer in GitHub Actions (`windows-latest`, workflow `.github/workflows/windows.yml`):
-the `Kanmli-MSI` artifact contains `Kanmli-0.5.0-x64.msi` (x64 + x86 DLLs, the CC BY-NC-SA model,
-default word list and licence/notice files). For a local development install on Windows:
-
-```powershell
-.\windows\scripts\fetch-model.ps1
-powershell -ExecutionPolicy Bypass -File .\windows\scripts\dev-install.ps1
-```
-
-The install script adds **only Kanmli's own** `ar-SA` keyboard entry; your other Arabic keyboards
-are left untouched. `dev-uninstall.ps1` removes only Kanmli's entry and keeps your learned words.
-
-See [windows/TESTING.md](windows/TESTING.md) for the manual test checklist; CI cannot prove typing
-works in real apps.
-
-## Known limits
-
-1. **Prefixes and suffixes the model has not seen** (`ma…ch`, `gha-`, `-k`, `-ha`, `-hom`), and `l` +
-   article before a moon letter (`llkhedma` = للخدمة). Words of the default list and words you taught
-   Kanmli are matched on the whole spelling you type: typed with a prefix in the same word (`w`, `b`,
-   `l`, `f`, the article), they come only if the engine finds them by itself.
-2. **Long `i` in Darija** (`9dim` = قديم, `twil` = طويل): a general rule costs standard Arabic typed in
-   Darija, so it is left out. Correct the word once and it is remembered.
-3. **`s` `t` `d` for ص ط ض.** Moroccan Arabizi often writes `sber` for صبر, `ta9a` for طاقة. That needs
-   context or retraining, not a blunt rule.
-4. **The Maghrebi data mixes in other varieties:** `salam` gives سالم first and سلام second.
-5. **Spelling habits** (learning a spelling convention from your corrections and applying it to new
-   words) are built and tested but switched off: they gained at most one word in 91 in a simulation.
-6. **Egyptian, Levantine, Gulf and Iraqi** are not tuned, and measured only on upstream's small sets.
-7. **Picked or corrected?** A writing profile says "chosen" for both: they are recorded the same way.
-8. **Not notarised by Apple**, so a release needs the install script (or the quarantine mark removed by
-   hand).
-9. **Intel Macs**: the release runs on them, but has been tried under Rosetta only, not on an Intel Mac.
+  Type3arabi contributors, Apache-2.0, vendored in `vendor/type3arabi-1.1.5` (with Kanmli's changes,
+  see `vendor/patches/kanmli-engine.patch` and `vendor/README.md`), including its TSF keyboard that
+  the Windows port adapts.
+- The language model `type3arabi.dat`: Type3arabi's, **CC BY-NC-SA 4.0**, credit Type3arabi. It may
+  be used for **non-commercial purposes only**, so Kanmli with the model may not be sold. The
+  datasets it was learned from are listed in `vendor/type3arabi-1.1.5/NOTICE.md` and `DATASETS.md`;
+  the licence and notice files ship in the installer and every release.
