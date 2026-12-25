@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Attach the MSI to the GitHub release for this version"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -94,3 +99,29 @@ jobs:
           name: Kanmli-MSI
           path: target/installer/Kanmli-*-x64.msi
           if-no-files-found: error
+
+  # Run with "Run workflow" and "Attach the MSI to the GitHub release" checked: the green build's
+  # MSI is attached to the release tagged v<version> (created if missing, asset replaced otherwise).
+  publish-release:
+    needs: build-msi
+    if: github.event_name == 'workflow_dispatch' && inputs.publish == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kanmli-MSI
+          path: dist
+      - name: Attach the MSI to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' windows/Cargo.toml | head -1)
+          sha256sum dist/Kanmli-"$V"-x64.msi > dist/SHA256SUMS.txt
+          cat dist/SHA256SUMS.txt
+          gh release create "v$V" --title "Kanmli $V (Windows)" --generate-notes \
+            dist/*.msi dist/SHA256SUMS.txt 2>/dev/null \
+            || gh release upload "v$V" --repo "$GITHUB_REPOSITORY" --clobber dist/*.msi dist/SHA256SUMS.txt
+          gh release view "v$V" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name'
