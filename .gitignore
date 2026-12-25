@@ -5,3 +5,8 @@ dist/
 models/*.dat
 # macOS
 .DS_Store
+# Windows: cargo build dirs and the built installer (never committed)
+target/
+*.msi
+# The TSF host harness copies the model next to its exe; tests write temp dirs
+*.log.old

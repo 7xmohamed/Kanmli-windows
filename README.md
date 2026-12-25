@@ -5,10 +5,11 @@ Arabizi (`wach 3ndek lwa9t daba`) and get Arabic script (واش عندك الو�
 already picked, so Space is usually enough. It leans toward Moroccan Darija, with standard Arabic one
 shortcut away. It works offline: there is no network code, and what it learns stays on your Mac.
 
-It is a native macOS input method (Swift, InputMethodKit) around the open-source
+It is a native input method around the open-source
 [Type3arabi](https://github.com/ArabSeven/type3arabi) engine (Rust), with Kanmli's own changes for
-Darija, learning from your corrections, and writing profiles you can share. macOS 13 or newer, Apple
-silicon and Intel. Windows is planned.
+Darija, learning from your corrections, and writing profiles you can share: Swift/InputMethodKit on
+macOS 13 or newer (Apple silicon and Intel), and a Windows Text Services Framework (TSF) keyboard on
+Windows 10 and 11 (x64 and x86). The installed Windows keyboard is 100% offline.
 
 ## Install from a release
 
@@ -220,7 +221,27 @@ spelling only: it is not found behind a prefix typed in the same word (`w`, `b`,
 
 ## Windows
 
-Planned: a Windows build of Kanmli from the engine's Windows keyboard.
+Kanmli's Windows keyboard is a TSF text input processor in `windows/`, adapted from the vendored
+Type3arabi Windows keyboard with **its own CLSID and profile GUID** (it never replaces or clashes
+with Type3arabi). It uses the same `core/` Rust engine as the macOS app: Darija by default, the same
+key behavior, candidate list, learning, default word list and writing profiles. French AZERTY and US
+QWERTY both work, including the AZERTY digit-row option. Settings live in a small right-click menu on
+the Kanmli input indicator (no Tauri settings app).
+
+Build the installer in GitHub Actions (`windows-latest`, workflow `.github/workflows/windows.yml`):
+the `Kanmli-MSI` artifact contains `Kanmli-0.5.0-x64.msi` (x64 + x86 DLLs, the CC BY-NC-SA model,
+default word list and licence/notice files). For a local development install on Windows:
+
+```powershell
+.\windows\scripts\fetch-model.ps1
+powershell -ExecutionPolicy Bypass -File .\windows\scripts\dev-install.ps1
+```
+
+The install script adds **only Kanmli's own** `ar-SA` keyboard entry; your other Arabic keyboards
+are left untouched. `dev-uninstall.ps1` removes only Kanmli's entry and keeps your learned words.
+
+See [windows/TESTING.md](windows/TESTING.md) for the manual test checklist; CI cannot prove typing
+works in real apps.
 
 ## Known limits
 
