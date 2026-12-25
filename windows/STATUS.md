@@ -58,6 +58,17 @@ shows or how the tray menu feels, so `windows/TESTING.md` still needs a human ru
 Notepad/Word/Chromium/Start search, the AZERTY digit row on a physical keyboard, learning after
 corrections in place, and uninstall.
 
+**Owner report (2026-12-25):** after installing the v0.5.0 MSI, "it works well" — Kanmli typing
+works on the owner's Windows machine. Which specific apps and menu items were exercised was not
+recorded; the remaining checklist items above are still unconfirmed.
+
+## Release
+
+- **v0.5.0**: <https://github.com/7xmohamed/Kanmli-windows/releases/tag/v0.5.0> —
+  `Kanmli-0.5.0-x64.msi` + `SHA256SUMS.txt` (direct download, no login needed).
+- The `publish-release` CI job attaches the build's MSI to the release tagged `v<version>`
+  whenever the workflow is run by hand with **Attach the MSI to the GitHub release** checked.
+
 ## Missing / next
 
 - Word/Chromium-specific quirks may need the vendored `docs/app-quirks.md` fixes ported
