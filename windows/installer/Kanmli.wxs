@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kanmli MSI (WiX v5). Per-machine x64 package carrying x64 + x86 TSF TIP DLLs.
+     Registration uses only DllRegisterServer (TSF/COM APIs) and the hotkey helper's
+     enable-profile option (input.dll!InstallLayoutOrTip), which adds ONLY Kanmli's own ar-SA tip. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+  <Package Name="Kanmli"
+           Manufacturer="Kanmli"
+           Version="$(var.Version)"
+           UpgradeCode="9D5B8F2E-4A71-4C36-8E09-1B7D3F6A2C54"
+           Scope="perMachine"
+           Compressed="yes">
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of Kanmli is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+    <Icon Id="Kanmli.ico" SourceFile="$(var.Payload)\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="Kanmli.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/7xmohamed/Kanmli-windows" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/7xmohamed/Kanmli-windows/issues" />
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+    <!-- Files in use: the DLL is loaded into apps while typing; never close them or reboot silently. -->
+    <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
+    <Property Id="REBOOT" Value="ReallySuppress" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
+              Value="Kanmli is installed. Press Win+Space and choose Arabic (Saudi Arabia) · Kanmli. Restart apps that were already open to load the keyboard. Right-click the Kanmli input indicator for the dialect and layout menu." />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Kanmli">
+        <Directory Id="X64DIR" Name="x64" />
+        <Directory Id="X86DIR" Name="x86" />
+      </Directory>
+    </StandardDirectory>
+
+    <ComponentGroup Id="Core" Directory="INSTALLFOLDER">
+      <Component Id="TipX64" Directory="X64DIR" Bitness="always64">
+        <File Id="TipX64Dll" Source="$(var.Payload)\x64\kanmli_tip.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="TipX86" Directory="X86DIR">
+        <File Id="TipX86Dll" Source="$(var.Payload)\x86\kanmli_tip.dll" KeyPath="yes" />
+      </Component>
+      <Component Id="Data">
+        <File Id="DataFile" Source="$(var.Payload)\type3arabi.dat" KeyPath="yes" />
+      </Component>
+      <Component Id="DefaultWords">
+        <File Id="DefaultWordsFile" Source="$(var.Payload)\default-words.tsv" KeyPath="yes" />
+      </Component>
+      <Component Id="Hotkey">
+        <File Id="HotkeyExe" Source="$(var.Payload)\kanmli-hotkey.exe" KeyPath="yes" />
+      </Component>
+      <!-- Licences and notices, including the model's CC BY-NC-SA 4.0 non-commercial notice. -->
+      <Component Id="License">
+        <File Id="LicenseFile" Name="LICENSE.txt" Source="$(var.Payload)\LICENSE" KeyPath="yes" />
+      </Component>
+      <Component Id="Notice">
+        <File Id="NoticeFile" Name="NOTICE" Source="$(var.Payload)\NOTICE" KeyPath="yes" />
+      </Component>
+      <Component Id="ModelLicense">
+        <File Id="ModelLicenseFile" Name="MODEL-LICENSE.txt" Source="$(var.Payload)\MODEL-LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="Type3arabiNotice">
+        <File Id="Type3arabiNoticeFile" Name="TYPE3ARABI-NOTICE.md" Source="$(var.Payload)\TYPE3ARABI-NOTICE.md" KeyPath="yes" />
+      </Component>
+      <Component Id="Datasets">
+        <File Id="DatasetsFile" Name="DATASETS.md" Source="$(var.Payload)\DATASETS.md" KeyPath="yes" />
+      </Component>
+      <Component Id="Copyright">
+        <File Id="CopyrightFile" Name="COPYRIGHT.md" Source="$(var.Payload)\COPYRIGHT.md" KeyPath="yes" />
+      </Component>
+      <!-- Visible in Settings > Apps with Uninstall = this package in full UI (no custom dialog). -->
+      <Component Id="ArpEntry">
+        <RegistryKey Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\Kanmli" ForceDeleteOnUninstall="yes">
+          <RegistryValue Name="DisplayName" Type="string" Value="[ProductName]" KeyPath="yes" />
+          <RegistryValue Name="DisplayVersion" Type="string" Value="[ProductVersion]" />
+          <RegistryValue Name="Publisher" Type="string" Value="[Manufacturer]" />
+          <RegistryValue Name="DisplayIcon" Type="string" Value="[#Kanmli.ico],0" />
+          <RegistryValue Name="InstallLocation" Type="string" Value="[INSTALLFOLDER]" />
+          <RegistryValue Name="URLInfoAbout" Type="string" Value="[ARPURLINFOABOUT]" />
+          <RegistryValue Name="HelpLink" Type="string" Value="[ARPHELPLINK]" />
+          <RegistryValue Name="UninstallString" Type="string" Value="MsiExec.exe /I[ProductCode]" />
+          <RegistryValue Name="QuietUninstallString" Type="string" Value="MsiExec.exe /X[ProductCode] /qn" />
+          <RegistryValue Name="NoModify" Type="integer" Value="1" />
+          <RegistryValue Name="NoRepair" Type="integer" Value="1" />
+        </RegistryKey>
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Kanmli" Level="1">
+      <ComponentGroupRef Id="Core" />
+    </Feature>
+
+    <!-- Registration: deferred, elevated regsvr32 (our DllRegisterServer uses TSF APIs only). -->
+    <CustomAction Id="RegisterX64" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s &quot;[#TipX64Dll]&quot;" />
+    <CustomAction Id="RegisterX86" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="check"
+                  ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s &quot;[#TipX86Dll]&quot;" />
+    <CustomAction Id="UnregisterX64" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /u &quot;[#TipX64Dll]&quot;" />
+    <CustomAction Id="UnregisterX86" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
+                  ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s /u &quot;[#TipX86Dll]&quot;" />
+    <!-- Per-user step (as the installing user): adds ONLY Kanmli's ar-SA tip, never clears other keyboards. -->
+    <CustomAction Id="EnableProfile" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[#HotkeyExe]&quot; --enable-profile" />
+    <CustomAction Id="DisableProfile" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[#HotkeyExe]&quot; --disable-profile" />
+
+    <InstallExecuteSequence>
+      <Custom Action="DisableProfile" Before="InstallInitialize"
+              Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="UnregisterX64" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="UnregisterX86" Before="RemoveFiles" Condition="REMOVE=&quot;ALL&quot;" />
+      <Custom Action="RegisterX64" After="InstallFiles" Condition="NOT REMOVE" />
+      <Custom Action="RegisterX86" After="RegisterX64" Condition="NOT REMOVE" />
+      <Custom Action="EnableProfile" After="InstallFinalize" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.Payload)\License.rtf" />
+    <WixVariable Id="WixUIDialogBmp" Value="$(var.Payload)\WixUIDialog.bmp" />
+    <WixVariable Id="WixUIBannerBmp" Value="$(var.Payload)\WixUIBanner.bmp" />
+    <UI>
+      <ui:WixUI Id="WixUI_Minimal" />
+    </UI>
+  </Package>
+</Wix>
