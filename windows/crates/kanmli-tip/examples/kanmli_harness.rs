@@ -277,7 +277,11 @@ fn check_tray(tm: &ITfThreadMgr) -> Result<(), String> {
         && seen.iter().any(|l| l.0.starts_with("About Kanmli"))
         && seen.iter().any(|l| l.3 == 7)
         && seen.iter().any(|l| l.3 == 3)
-        && seen.iter().all(|l| !l.2);
+        // Enabled where a click must work: dialects/letters/toggles/About. Only the two
+        // informational lines at the bottom are grayed on purpose (separators read as grayed).
+        && !seen.iter().any(|l| l.0.starts_with("Darija") && l.2)
+        && !seen.iter().any(|l| l.0.starts_with("Digit row") && l.2)
+        && !seen.iter().any(|l| l.0.starts_with("About Kanmli") && l.2);
     if ok {
         Ok(())
     } else {
