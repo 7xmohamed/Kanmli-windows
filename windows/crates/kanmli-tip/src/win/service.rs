@@ -168,6 +168,21 @@ pub fn harness_forget() {
     }
 }
 
+/// Compact state of the process-wide TIP engine for the TSF host harness (diagnostics only;
+/// shows the Latin being typed, never committed text).
+pub fn harness_state() -> String {
+    with_kanmli(|kn| {
+        let list = kn.list();
+        format!(
+            "composing={} raw={:?} sel={}",
+            !list.is_empty(),
+            list.raw,
+            list.sel
+        )
+    })
+    .unwrap_or_else(|| "engine=none".into())
+}
+
 fn utf16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }

@@ -1,7 +1,7 @@
 //! Small companion for the Kanmli Windows keyboard.
 //!
-//!   kanmli-hotkey.exe --enable-profile   enable Kanmli for ar-SA (adds only our own TIP)
-//!   kanmli-hotkey.exe --disable-profile  remove Kanmli from ar-SA (removes only our own TIP)
+//!   kanmli-hotkey.exe --enable-profile   enable Kanmli under ar-MA (adds only our own TIP)
+//!   kanmli-hotkey.exe --disable-profile  remove Kanmli (removes only our own TIP, ar-MA and legacy ar-SA)
 //!   kanmli-hotkey.exe --restart-warning  explain what may not work until the next restart
 //!   kanmli-hotkey.exe                    register Ctrl+Alt+A to switch to Kanmli
 //!
@@ -9,7 +9,12 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+// Kanmli registers under ar-MA (0x1801) so enabling adds no language and no default layout: the
+// language already exists in the user's list. The ar-SA string of the first release (0x0401) is
+// uninstalled too.
 const TIP: &str =
+    "1801:{6B1E4C9A-3F2D-4E8B-9A71-2D5C8E7F0B31}{C4E9A72B-8D16-4F3C-B052-7A1E9D4C6F82}";
+const LEGACY_TIP_AR_SA: &str =
     "0401:{6B1E4C9A-3F2D-4E8B-9A71-2D5C8E7F0B31}{C4E9A72B-8D16-4F3C-B052-7A1E9D4C6F82}";
 const ILOT_UNINSTALL: u32 = 0x1;
 const HOTKEY_ID: i32 = 1;
@@ -70,15 +75,27 @@ mod win {
                 let langid = (*h & 0xFFFF) as u16;
                 // TSF profiles are identified by their CLSID/profile GUID, not the low KLID;
                 // the high word of the HKL is the language (ar-SA = 0x0401).
-                langid == 0x0401
+                langid == 0x1801
             })
     }
 
     pub fn main() -> i32 {
         let arg = std::env::args().nth(1).unwrap_or_default();
         match arg.as_str() {
-            "--enable-profile" => i32::from(!install_layout_or_tip(TIP, 0)),
-            "--disable-profile" => i32::from(!install_layout_or_tip(TIP, ILOT_UNINSTALL)),
+            "--enable-profile" => {
+                // Enabling under ar-MA (a language the user usually already has) adds only the
+                // TIP: Windows creates no language and pulls in no default layout. The legacy
+                // ar-SA registration of the first release is removed so old installs upgrade
+                // cleanly.
+                let enabled = install_layout_or_tip(TIP, 0);
+                install_layout_or_tip(LEGACY_TIP_AR_SA, ILOT_UNINSTALL);
+                i32::from(!enabled)
+            }
+            "--disable-profile" => {
+                let removed = install_layout_or_tip(TIP, ILOT_UNINSTALL);
+                install_layout_or_tip(LEGACY_TIP_AR_SA, ILOT_UNINSTALL);
+                i32::from(!removed)
+            }
             "--restart-warning" => {
                 // SAFETY: plain MessageBoxW with static NUL-terminated strings.
                 unsafe {

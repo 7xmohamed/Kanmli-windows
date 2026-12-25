@@ -17,7 +17,11 @@ $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $Clsid = "{6B1E4C9A-3F2D-4E8B-9A71-2D5C8E7F0B31}"
 $ProfileGuid = "{C4E9A72B-8D16-4F3C-B052-7A1E9D4C6F82}"
-$Tip = "0401:$Clsid$ProfileGuid"
+# ar-MA: Kanmli joins the user's existing Arabic (Morocco) language, so no new language is added.
+$Lang = "ar-MA"
+$Tip = "1801:$Clsid$ProfileGuid"
+# The first release registered under ar-SA; its tip is removed from every language on install.
+$LegacyTip = "0401:$Clsid$ProfileGuid"
 $InstallDir = if ($env:ProgramW6432) { Join-Path $env:ProgramW6432 "Kanmli" } else { Join-Path $env:ProgramFiles "Kanmli" }
 $BuildDir = Join-Path $RepoRoot "target\tip"
 $env:CARGO_INCREMENTAL = "0"
@@ -111,19 +115,31 @@ try {
     }
 
     $list = Get-WinUserLanguageList
-    $ar = $list | Where-Object { $_.LanguageTag -eq "ar-SA" } | Select-Object -First 1
+    # Remove Kanmli's tip from every language (the ar-SA entry of the first release).
+    foreach ($lang in @($list)) {
+        foreach ($t in @($lang.InputMethodTips)) {
+            if ($t -like "*$Clsid*") { [void]$lang.InputMethodTips.Remove($t) }
+        }
+    }
+    # Drop a language Kanmli's install created and left empty (never one the user had).
+    foreach ($lang in @($list)) {
+        if ($lang.InputMethodTips.Count -eq 0 -and $lang.LanguageTag -eq "ar-SA") {
+            [void]$list.Remove($lang)
+        }
+    }
+    $ar = $list | Where-Object { $_.LanguageTag -eq $Lang } | Select-Object -First 1
     if (-not $ar) {
-        $list.Add("ar-SA")
-        $ar = $list | Where-Object { $_.LanguageTag -eq "ar-SA" } | Select-Object -First 1
+        # Only when the user has no ar-MA at all; their existing keyboards are never touched.
+        $list.Add($Lang)
+        $ar = $list | Where-Object { $_.LanguageTag -eq $Lang } | Select-Object -First 1
     }
-    # Only add/remove Kanmli's own entry; never clear other ar-SA keyboards.
-    foreach ($t in @($ar.InputMethodTips)) {
-        if ($t -like "*$Clsid*") { [void]$ar.InputMethodTips.Remove($t) }
+    # Add only Kanmli's own tip; existing keyboards (Arabic 102 AZERTY, French AZERTY, ...) stay.
+    if (-not ($ar.InputMethodTips -contains $Tip)) {
+        [void]$ar.InputMethodTips.Add($Tip)
     }
-    $ar.InputMethodTips.Add($Tip)
     Set-WinUserLanguageList $list -Force
 
-    $check = Get-WinUserLanguageList | Where-Object { $_.LanguageTag -eq "ar-SA" }
+    $check = Get-WinUserLanguageList | Where-Object { $_.LanguageTag -eq $Lang }
     if (-not ($check.InputMethodTips -contains $Tip)) {
         throw "Windows did not accept the Kanmli keyboard in the language list."
     }
@@ -137,7 +153,7 @@ try {
     Write-Host ""
     Write-Host "=== Kanmli installed ===" -ForegroundColor Green
     Get-WinUserLanguageList | ForEach-Object { Write-Host ("  {0,-8} {1}" -f $_.LanguageTag, ($_.InputMethodTips -join ", ")) }
-    Write-Host "Switch with Win+Space to 'Arabic (Saudi Arabia) · Kanmli', then type in Notepad."
+    Write-Host "Switch with Win+Space to 'Arabic (Morocco) · Kanmli', then type in Notepad."
     Write-Host "Apps that were already open load the new DLL after a restart."
     exit 0
 } catch {

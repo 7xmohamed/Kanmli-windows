@@ -14,8 +14,14 @@ pub const MSI_UPGRADE_CODE: u128 = 0x9D5B8F2E_4A71_4C36_8E09_1B7D3F6A2C54;
 /// Profile description shown in the Windows language switcher.
 pub const PROFILE_DESCRIPTION: &str = "Kanmli";
 
-/// Registered under ar-SA (one Arabic entry in Win+Space: "Arabic (Saudi Arabia) · Kanmli").
-pub const LANGID: u16 = 0x0401;
+/// Registered under ar-MA (0x1801), so Kanmli appears inside the user's existing Arabic (Morocco)
+/// language and enabling it adds no language and no extra keyboard layout. (ar-SA, 0x0401, was the
+/// first choice: Windows then created a new language and pulled in its default layouts.)
+pub const LANGID: u16 = 0x1801;
+
+/// LANGIDs earlier builds registered the profile under. `DllUnregisterServer` removes the profile
+/// from all of them so old installs are cleaned.
+pub const LEGACY_LANGIDS: [u16; 2] = [0x1801, 0x0401];
 
 /// `dwExtraInfo` tag for re-injected keys: "KMLI".
 pub const REINJECT_MAGIC: usize = 0x4B4D_4C49;
@@ -51,5 +57,7 @@ mod tests {
             "{C4E9A72B-8D16-4F3C-B052-7A1E9D4C6F82}"
         );
         assert_eq!(LANGID & 0x3FF, 0x01);
+        assert!(LEGACY_LANGIDS.iter().all(|l| l & 0x3FF == 0x01));
+        assert!(LEGACY_LANGIDS.contains(&LANGID));
     }
 }

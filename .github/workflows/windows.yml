@@ -61,6 +61,7 @@ jobs:
           $exe = "..\target\tip\x86_64-pc-windows-msvc\release\examples\kanmli_harness.exe"
           Copy-Item ..\target\type3arabi.dat (Split-Path $exe)
           Copy-Item ..\data\default-words.tsv (Split-Path $exe)
+          $env:KANMLI_HARNESS_TRACE = "1"
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "harness failed (exit $LASTEXITCODE)" }
 
@@ -83,8 +84,8 @@ jobs:
           $p = Start-Process $regsvr -ArgumentList "/s", "`"$dll`"" -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "regsvr32 failed: $($p.ExitCode)" }
           $profiles = @(Get-ChildItem "HKLM:\SOFTWARE\Microsoft\CTF\TIP\$clsid\LanguageProfile" -ErrorAction SilentlyContinue)
-          if ($profiles.Count -ne 1 -or $profiles[0].PSChildName -ne "0x00000401") {
-            throw "expected one ar-SA Kanmli profile, got $($profiles.PSChildName)"
+          if ($profiles.Count -ne 1 -or $profiles[0].PSChildName -ne "0x00001801") {
+            throw "expected one ar-MA Kanmli profile, got $($profiles.PSChildName)"
           }
           if (Test-Path "HKLM:\SOFTWARE\Microsoft\CTF\TIP\{8A4B9277-1E2E-45E0-92A2-83FED833D8BF}") {
             throw "Kanmli registration touched Type3arabi's CLSID"

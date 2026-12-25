@@ -1,6 +1,8 @@
 //! DLL entry points, COM exports, and TSF/COM registration (docs/02 §2, §3).
 
-use crate::ids::{guid_string, CLSID_TIP, GUID_PROFILE, LANGID, PROFILE_DESCRIPTION};
+use crate::ids::{
+    guid_string, CLSID_TIP, GUID_PROFILE, LANGID, LEGACY_LANGIDS, PROFILE_DESCRIPTION,
+};
 use crate::win::factory::ClassFactory;
 use crate::win::guard::guard;
 use core::ffi::c_void;
@@ -237,7 +239,11 @@ pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
             None,
             CLSCTX_INPROC_SERVER,
         ) {
-            let _ = mgr.UnregisterProfile(&CLSID_KANMLI_TIP, LANGID, &GUID_PROFILE_KANMLI, 0);
+            // Remove the profile from every LANGID ever used (ar-MA today, ar-SA of the first
+            // release), so upgrading or uninstalling cleans older installs too.
+            for langid in LEGACY_LANGIDS {
+                let _ = mgr.UnregisterProfile(&CLSID_KANMLI_TIP, langid, &GUID_PROFILE_KANMLI, 0);
+            }
         }
         // Then drop the whole TIP (HKLM\...\CTF\TIP\{clsid}): removing the last profile does not always
         // delete the key, and a leftover key shows up as a ghost keyboard after uninstall.
