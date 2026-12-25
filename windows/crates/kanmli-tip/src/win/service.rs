@@ -154,6 +154,20 @@ fn init_kanmli(settings: &Settings) -> bool {
     true
 }
 
+/// Clear the process-wide learning store (the tray menu's "Forget everything I learned" does the
+/// same). Used by the TSF host harness so scenarios start from the stock ranking; the keyboard
+/// itself calls it only from that menu item.
+pub fn harness_forget() {
+    if let Some(ok) = with_kanmli(|kn| {
+        kn.forget_all();
+        kn.flush_store(Duration::from_millis(200))
+    }) {
+        if !ok {
+            kanmli_paths::log_error("harness_forget: the learning store did not flush in time");
+        }
+    }
+}
+
 fn utf16(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }

@@ -364,6 +364,16 @@ fn send(
             st[0x12] = 0x80; // VK_MENU
         }
         let _ = SetKeyboardState(&st);
+        if shift || ctrl_shift || alt {
+            let (k, m) = kanmli_tip::win::keys::translate_key(
+                w,
+                l,
+                kanmli_tip::settings::Letters::Follow,
+                false,
+                "",
+            );
+            println!("  key {vk}: translated to {k:?} with {m:?}");
+        }
         let test = sink.OnTestKeyDown(ctx, w, l);
         let down = sink.OnKeyDown(ctx, w, l);
         pump();
@@ -425,6 +435,12 @@ fn exe_dir() -> PathBuf {
         .parent()
         .map(Path::to_path_buf)
         .unwrap_or_default()
+}
+
+/// Clear what was learned so a scenario starts from the stock ranking (as the tray menu's
+/// "Forget everything I learned" does). Only the harness calls this.
+fn forget_learning() {
+    kanmli_tip::win::service::harness_forget();
 }
 
 fn model_path() -> PathBuf {
@@ -618,10 +634,31 @@ fn run_in_sandbox() -> i32 {
 
         let mut failures = 0;
         let check = |keys: &str, expected: &str, failures: &mut i32| {
+            forget_learning();
             let _ = SetWindowTextW(edit, w!(""));
             pump();
             let ok = type_keys(&sink, &ctx, keys);
             esc(&sink, &ctx); // close any open composition so the text is final
+            let got = text(edit);
+            let pass = ok && got == expected;
+            println!(
+                "{} {:<34} -> {:?} (expected {:?})",
+                if pass { "PASS" } else { "FAIL" },
+                format!("{keys:?}"),
+                got,
+                expected
+            );
+            if !pass {
+                *failures += 1;
+            }
+        };
+        // Like `check`, but keeps what the previous scenario learned (for the pick-learning pair
+        // and the dialect-switch pair).
+        let check_keeps = |keys: &str, expected: &str, failures: &mut i32| {
+            let _ = SetWindowTextW(edit, w!(""));
+            pump();
+            let ok = type_keys(&sink, &ctx, keys);
+            esc(&sink, &ctx);
             let got = text(edit);
             let pass = ok && got == expected;
             println!(
@@ -644,9 +681,10 @@ fn run_in_sandbox() -> i32 {
         let daba_ref = reference(&["daba"], None);
         check("daba ,", &format!("{daba_ref}،"), &mut failures);
 
-        // Esc keeps the Latin; Shift+Space keeps the Latin plus a space.
+        // Esc keeps the Latin; Shift+Space keeps the Latin plus a space (a raw commit, so it does
+        // not depend on what was learned).
         check("hello\x1B", "hello", &mut failures);
-        check("hello\u{E003}", "hello ", &mut failures);
+        check("salam\u{E003}", "salam ", &mut failures);
 
         // A number stays a number; Enter commits without a space.
         check("2026 ", "2026 ", &mut failures);
@@ -679,9 +717,9 @@ fn run_in_sandbox() -> i32 {
             println!("FAIL: no second candidate for salam");
             failures += 1;
         } else {
-            check("salam\u{E004}", &salam2, &mut failures);
+            check("salam\u{E004}", &format!("{salam2} "), &mut failures);
             // Learning: the picked word now comes first on a plain Space.
-            check("salam ", &salam2, &mut failures);
+            check_keeps("salam ", &format!("{salam2} "), &mut failures);
         }
 
         // Ctrl+Shift+D switches to standard Arabic, and back to Darija.
@@ -690,7 +728,7 @@ fn run_in_sandbox() -> i32 {
             .to_string();
         check("\u{E005}mata\n", &mata, &mut failures);
         let wach = reference(&["wach"], None).trim_end().to_string();
-        check("\u{E005}wach\n", &wach, &mut failures);
+        check_keeps("\u{E005}wach\n", &wach, &mut failures);
 
         let _ = tip.Deactivate();
         pump();
