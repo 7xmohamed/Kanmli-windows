@@ -1,6 +1,6 @@
 # Kanmli Windows — status
 
-Updated: 2026-12-25 (Kanmli 0.5.0, CI run 51686042563 green).
+Updated: 2026-12-25 (Kanmli 0.5.0, CI run 51693167154 green).
 
 ## Done
 
@@ -29,11 +29,23 @@ Updated: 2026-12-25 (Kanmli 0.5.0, CI run 51686042563 green).
   (`ee62d19a…` = `scripts/fetch-model.sh`), LICENSE/NOTICE/MODEL-LICENSE (CC BY-NC-SA 4.0)/
   TYPE3ARABI-NOTICE/DATASETS/COPYRIGHT shipped. `dev-install.ps1` / `dev-uninstall.ps1` add and
   remove **only Kanmli's own ar-SA tip** (the upstream `$ar.InputMethodTips.Clear()` trap is fixed).
+- **Runtime proof**: `examples/kanmli_harness.rs` runs the TIP inside a real TSF host (RichEdit +
+  `ITfThreadMgr`, nothing registered) and feeds real key events through the key sink — the same
+  idea as the vendored `tsf_harness`. It runs in CI.
 
-## CI evidence (run 51686042563, windows-latest)
+## CI evidence (run 51693167154, windows-latest)
 
 - Model OK: `target/type3arabi.dat (ee62d19aba4c64818ff0bbabcc7d2db9a3abcd8bb629da4fba5982de8a47a9bb)`.
 - `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` green, including the Darija test.
+- **TSF host harness** (`examples/kanmli_harness.rs`, real RichEdit + `ITfThreadMgr`, nothing
+  registered): `0 scenario(s) failed` —
+  - tray button + right-click menu (Dialect 7, Letters 3, digit row, learning, About, Hide);
+  - popup owned by the host window and following the host window's move;
+  - `wach 3ndek lwa9t daba ` → `واش عندك الوقت دابا ` (first milestone);
+  - `daba ,` → `دابا ،`; `2026 ` → `2026 `; `daba⏎` → `دابا`;
+  - Esc keeps Latin; Shift+Space keeps Latin + a space;
+  - click on candidate 2 commits it (with a space) and learning makes it first on retype;
+  - Ctrl+Shift+D → standard Arabic (`mata` → `متى`) and back to Darija (`wach` → `واش`).
 - MSI validation: all checks PASS (payload, PE machine 0x8664 / 0x14C, model SHA, regsvr32 actions).
 - TSF smoke test: regsvr32 register/unregister leaves exactly one `0x00000401` profile under
   Kanmli's CLSID and nothing behind.
@@ -41,9 +53,10 @@ Updated: 2026-12-25 (Kanmli 0.5.0, CI run 51686042563 green).
 
 ## Untested (needs a human on real Windows)
 
-Everything in `windows/TESTING.md`: typing in Notepad/Word/Chromium/Start search, the tray menu,
-AZERTY digit row on a real keyboard, learning after corrections, uninstall. CI cannot prove typing
-works in a live app.
+The harness types through the TIP's key sink in a RichEdit; it cannot see what a real app's window
+shows or how the tray menu feels, so `windows/TESTING.md` still needs a human run: typing in
+Notepad/Word/Chromium/Start search, the AZERTY digit row on a physical keyboard, learning after
+corrections in place, and uninstall.
 
 ## Missing / next
 
