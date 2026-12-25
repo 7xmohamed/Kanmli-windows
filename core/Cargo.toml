@@ -1,3 +1,5 @@
+[workspace]
+
 [package]
 name = "kanmli-core"
 description = "C API over the vendored Type3arabi engine for the Kanmli macOS input method"

@@ -25,6 +25,7 @@ use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+pub mod api;
 mod learn;
 pub mod profile;
 pub mod score;
@@ -143,7 +144,7 @@ fn scorer<'a>(store: &'a Option<UserStore>, words: &'a Option<MemoryUser>) -> &'
     }
 }
 
-fn json_str(out: &mut String, s: &str) {
+pub(crate) fn json_str(out: &mut String, s: &str) {
     out.push('"');
     for c in s.chars() {
         match c {
@@ -170,31 +171,28 @@ fn settings_for(dialect: u32, habits: &Habits) -> EngineSettings {
 }
 
 impl Kanmli {
-    fn list_json(&self) -> String {
+    /// The candidate list as typed data (for Rust callers such as the Windows TSF keyboard).
+    pub fn list_view(&self) -> api::CandidateList {
         let list = self.session.candidates();
-        let mut out = String::from("{\"raw\":");
-        json_str(&mut out, &list.raw);
-        out.push_str(",\"key\":");
-        json_str(&mut out, &list.key);
-        out.push_str(",\"dialect\":");
-        json_str(&mut out, argmax(&self.session.dialect()).code());
-        out.push_str(&format!(
-            ",\"accepted\":{},\"sel\":{},\"items\":[",
-            self.accepted,
-            self.sel.min(list.items.len().saturating_sub(1))
-        ));
-        for (i, c) in list.items.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            out.push_str("{\"t\":");
-            json_str(&mut out, &c.text);
-            out.push_str(",\"k\":");
-            json_str(&mut out, &format!("{:?}", c.kind));
-            out.push('}');
+        api::CandidateList {
+            raw: list.raw.clone(),
+            key: list.key.clone(),
+            dialect: argmax(&self.session.dialect()).code().to_string(),
+            accepted: self.accepted,
+            sel: self.sel,
+            items: list
+                .items
+                .iter()
+                .map(|c| api::Candidate {
+                    text: c.text.clone(),
+                    kind: format!("{:?}", c.kind),
+                })
+                .collect(),
         }
-        out.push_str("]}");
-        out
+    }
+
+    fn list_json(&self) -> String {
+        self.list_view().to_json()
     }
 
     fn set_out(&mut self, s: String) -> *const c_char {
@@ -225,11 +223,21 @@ impl Kanmli {
     }
 
     fn commit(&mut self, index: usize, how: u32) -> String {
+        self.commit_inner(index, how).to_json()
+    }
+
+    /// Commit a candidate and return typed data (used by the Windows TSF keyboard).
+    pub fn commit_view(&mut self, index: usize, how: u32) -> api::CommitInfo {
+        self.commit_inner(index, how)
+    }
+
+    fn commit_inner(&mut self, index: usize, how: u32) -> api::CommitInfo {
         let list = self.session.candidates();
         if list.items.is_empty() {
-            return String::from(
-                "{\"t\":\"\",\"space\":false,\"latin\":\"\",\"key\":\"\",\"rank\":0,\"arabic\":false,\"weak\":false,\"kind\":\"None\"}",
-            );
+            return api::CommitInfo {
+                kind: "None".into(),
+                ..Default::default()
+            };
         }
         let latin = list.raw.clone();
         let top = list.items.first().map(|c| c.text.clone());
@@ -276,22 +284,16 @@ impl Kanmli {
             self.recent.drain(..excess);
         }
         self.sel = 0;
-        let mut out = String::from("{\"t\":");
-        json_str(&mut out, &c.text);
-        out.push_str(&format!(
-            ",\"space\":{},\"latin\":",
-            c.trailing == Trailing::Space
-        ));
-        json_str(&mut out, &latin);
-        out.push_str(",\"key\":");
-        json_str(&mut out, &c.key);
-        out.push_str(&format!(
-            ",\"rank\":{},\"arabic\":{},\"weak\":{},\"kind\":",
-            c.rank, arabic, weak
-        ));
-        json_str(&mut out, &format!("{:?}", c.kind));
-        out.push('}');
-        out
+        api::CommitInfo {
+            t: c.text,
+            space: c.trailing == Trailing::Space,
+            latin,
+            key: c.key,
+            rank: c.rank,
+            arabic,
+            weak,
+            kind: format!("{:?}", c.kind),
+        }
     }
 
     /// Write the weak votes that left the correction window (all of them with `all`).
@@ -1567,6 +1569,185 @@ pub unsafe extern "C" fn kanmli_score(kn: *mut Kanmli, days: u32) -> *const c_ch
 #[no_mangle]
 pub extern "C" fn kanmli_arabic_punct(ch: u32) -> u32 {
     char::from_u32(ch).map_or(ch, |c| t3a_engine::display::punctuation(c, true) as u32)
+}
+
+/// Typed Rust API over the same state as the C functions above (for the Windows TSF keyboard).
+/// Every method catches panics so nothing can unwind across a COM boundary.
+impl Kanmli {
+    pub fn push_char(&mut self, ch: char) -> api::CandidateList {
+        self.push_input(t3a_engine::normalize::InputChar::new(ch))
+    }
+    /// Type one character; `InputChar::numpad` forces a literal number.
+    pub fn push_input(&mut self, ch: t3a_engine::normalize::InputChar) -> api::CandidateList {
+        guard(api::CandidateList::default(), || {
+            if self.session.is_empty() {
+                let refs: Vec<&str> = self.recent.iter().map(String::as_str).collect();
+                self.session.set_context(&refs);
+            }
+            let before = self.session.candidates().raw.chars().count();
+            let user = scorer(&self.store, &self.words_layer);
+            self.session.push(ch, user);
+            self.accepted = self.session.candidates().raw.chars().count() > before;
+            self.sel = 0;
+            self.list_view()
+        })
+    }
+    pub fn pop_char(&mut self) -> api::CandidateList {
+        guard(api::CandidateList::default(), || {
+            self.pop();
+            self.list_view()
+        })
+    }
+    pub fn list(&self) -> api::CandidateList {
+        guard(api::CandidateList::default(), || self.list_view())
+    }
+    pub fn commit_at(&mut self, index: usize, how: u32) -> api::CommitInfo {
+        guard(api::CommitInfo::default(), || self.commit_inner(index, how))
+    }
+    pub fn reopen_latin(&mut self, latin: &str, rank: usize) -> api::CandidateList {
+        guard(api::CandidateList::default(), || {
+            self.reopen(latin, rank);
+            self.list_view()
+        })
+    }
+    pub fn reset_session(&mut self) {
+        guard((), || {
+            self.session.reset();
+            self.sel = 0;
+        })
+    }
+    pub fn clear_context(&mut self) {
+        self.recent.clear();
+    }
+    pub fn choose_dialect(&mut self, d: u32) {
+        guard((), || self.set_dialect(d))
+    }
+    pub fn dialect_value(&self) -> u32 {
+        self.dialect
+    }
+    pub fn set_learning_enabled(&mut self, on: bool) {
+        self.learning = on;
+    }
+    pub fn forget_all(&mut self) {
+        guard((), || {
+            if let Some(store) = &self.store {
+                store.wipe();
+                self.sent += 1;
+            }
+            self.recent.clear();
+            self.learner.pending.clear();
+            self.rebuild_habits();
+        })
+    }
+    pub fn flush_store(&mut self, timeout: Duration) -> bool {
+        guard(false, || {
+            self.write_settled(false);
+            let _ = self.score.save();
+            self.flush(timeout)
+        })
+    }
+    pub fn learn_correction(&mut self, key: &str, wrong: &str, fin: &str) -> bool {
+        guard(false, || self.correct(key, wrong, fin))
+    }
+    pub fn cancel_weak_vote(&mut self, key: &str, word: &str) -> bool {
+        guard(false, || self.learner.cancel(key, word))
+    }
+    pub fn letters_for(&self, latin: &str, pos: u32) -> api::CandidateList {
+        guard(api::CandidateList::default(), || {
+            let json = self.letters(latin, pos);
+            let mut out = api::CandidateList {
+                raw: latin.to_string(),
+                ..Default::default()
+            };
+            for part in json.split("{\"t\":\"").skip(1) {
+                if let Some(rest) = part.split('"').next() {
+                    out.items.push(api::Candidate {
+                        text: rest.to_string(),
+                        kind: "Letter".into(),
+                    });
+                }
+            }
+            out
+        })
+    }
+    pub fn learned_recent(&self, n: usize) -> Vec<api::LearnedItem> {
+        guard(Vec::new(), || api::parse_recent(&self.recent_json(n), n))
+    }
+    pub fn forget_learned_item(&mut self, latin: &str, word: &str) {
+        guard((), || {
+            let w = if word.is_empty() {
+                t3a_engine::user::RAW_LATIN.to_string()
+            } else {
+                word.to_string()
+            };
+            self.learner.cancel(latin, &w);
+            if let Some(store) = &self.store {
+                self.sent += store.forget(latin, &w);
+            }
+            self.rebuild_habits();
+        })
+    }
+    pub fn set_local_utc_offset(&mut self, seconds_east: i32) {
+        self.score.set_offset(seconds_east as i64);
+    }
+    pub fn set_bundled_base_path(&mut self, path: Option<&Path>) {
+        guard((), || {
+            self.bundled_base = path.map(Path::to_path_buf);
+            self.load_base();
+        })
+    }
+    pub fn base_info(&self) -> api::BaseInfo {
+        guard(api::BaseInfo::default(), || api::BaseInfo::from_json(&self.base_info_json()))
+    }
+    pub fn check_profile_file(&self, path: &Path) -> api::ProfileResult {
+        let r = std::fs::read_to_string(path)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Profile::parse(&t));
+        api::ProfileResult::from_json(&self.profile_json(r))
+    }
+    pub fn save_profile_file(&self, path: &Path, listing: Option<&Path>, name: &str) -> api::ProfileResult {
+        guard(api::ProfileResult::default(), || {
+            api::ProfileResult::from_json(&result_json(self, self.save_profile(path, listing, name)))
+        })
+    }
+    pub fn use_own_writing_as_base(&mut self) -> api::ProfileResult {
+        guard(api::ProfileResult::default(), || {
+            let r = self.use_as_base();
+            let json = result_json(self, r);
+            api::ProfileResult::from_json(&json)
+        })
+    }
+    pub fn load_profile_file(&mut self, path: &Path, as_base: bool) -> api::ProfileResult {
+        guard(api::ProfileResult::default(), || {
+            let r = self.load_profile(path, as_base);
+            let json = result_json(self, r);
+            api::ProfileResult::from_json(&json)
+        })
+    }
+    pub fn remove_base_profile(&mut self) -> bool {
+        guard(false, || self.remove_base().is_ok())
+    }
+    pub fn score_totals(&self, days: u32) -> api::ScoreTotals {
+        api::ScoreTotals::from_json(&self.score_json(days))
+    }
+    pub fn set_default_words_file(&mut self, path: Option<&Path>) -> i32 {
+        guard(-1, || match path.map(std::fs::read_to_string) {
+            None => Ok(String::new()),
+            Some(r) => r,
+        }
+        .map(|t| self.set_words(&t) as i32)
+        .unwrap_or_else(|_| {
+            self.set_words("");
+            -1
+        }))
+    }
+    pub fn default_words(&self) -> api::DefaultWordsInfo {
+        let (w, n) = self.words.counts();
+        api::DefaultWordsInfo { words: w, names: n }
+    }
+    pub fn arabic_punctuation(c: char) -> char {
+        t3a_engine::display::punctuation(c, true)
+    }
 }
 
 #[cfg(test)]
