@@ -105,6 +105,7 @@ fn vk_for(c: char) -> u16 {
 const SHIFT_SPACE: char = '\u{E003}'; // Shift+Space
 const CLICK_ROW_2: char = '\u{E004}'; // click the 2nd candidate row
 const DIALECT_SWITCH: char = '\u{E005}'; // Ctrl+Shift+D
+const ALT_NUM_2: char = '\u{E00B}'; // Alt+2 (pick the second candidate by key)
 
 thread_local! {
     static EDIT: Cell<isize> = const { Cell::new(0) };
@@ -324,6 +325,11 @@ fn type_keys(sink: &ITfKeyEventSink, ctx: &ITfContext, keys: &str) -> bool {
             }
             DIALECT_SWITCH => {
                 if !send(sink, ctx, vk_for('d'), false, true, false, false) {
+                    return false;
+                }
+            }
+            ALT_NUM_2 => {
+                if !send(sink, ctx, 0x32, false, false, true, false) {
                     return false;
                 }
             }
@@ -690,6 +696,10 @@ fn run_in_sandbox() -> i32 {
         check("2026 ", "2026 ", &mut failures);
         check("daba\n", daba_ref.trim_end(), &mut failures);
 
+        // Backspace re-edit (README): the first Backspace lets the host delete the space, the
+        // second reopens the word as a composition, and Esc then keeps the Latin in its place.
+        check("salam \x08\x08\x1B", "salam", &mut failures);
+
         // Explicit pick of candidate 2 (click on row 2), then learning makes it first.
         let salam2 = {
             let m = CString::new(model_path().to_string_lossy().as_bytes()).unwrap();
@@ -717,6 +727,9 @@ fn run_in_sandbox() -> i32 {
             println!("FAIL: no second candidate for salam");
             failures += 1;
         } else {
+            // Alt+2 picks the second candidate by key (README: Option+1…9 on macOS).
+            check("salam\u{E00B}", &format!("{salam2} "), &mut failures);
+            // The click on row 2 does the same, and learning makes the pick first on a retype.
             check("salam\u{E004}", &format!("{salam2} "), &mut failures);
             // Learning: the picked word now comes first on a plain Space.
             check_keeps("salam ", &format!("{salam2} "), &mut failures);
