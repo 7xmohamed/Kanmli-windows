@@ -1,0 +1,37 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/kanmli-tip",
+    "crates/kanmli-ui",
+    "crates/kanmli-paths",
+    "crates/kanmli-hotkey",
+]
+
+[workspace.package]
+version = "0.5.1"
+edition = "2021"
+rust-version = "1.95"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+kanmli-core = { path = "../core" }
+kanmli-ui = { path = "crates/kanmli-ui" }
+kanmli-paths = { path = "crates/kanmli-paths" }
+# Vendored Type3arabi engine and binary model reader (untouched, shared with core/).
+t3a-engine = { path = "../vendor/type3arabi-1.1.5/crates/t3a-engine" }
+t3a-data = { path = "../vendor/type3arabi-1.1.5/crates/t3a-data", features = ["mmap"] }
+# ADR-0002 of the vendored keyboard: pinned exactly.
+windows = { version = "=0.62.2" }
+windows-core = { version = "=0.62.2" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"   # the TIP lives inside other apps; never abort
+debug = 0
+
+[profile.dev]
+panic = "unwind"
+debug = 0
