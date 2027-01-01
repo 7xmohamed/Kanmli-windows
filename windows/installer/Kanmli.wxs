@@ -154,7 +154,7 @@
             <RadioButton Value="follow" X="0" Y="52" Width="335" Height="18" Text="Automatic - follow my Windows keyboard" />
           </RadioButtonGroup>
         </Control>
-        <Control Id="Note" Type="Text" X="20" Y="162" Width="335" Height="62" NoPrefix="yes" Text="After installation, Win+Space switches to Arabic (Morocco) · Kanmli. A small test window can check wach 3ndek becomes واش عندك on your keyboard. The Kanmli menu is the gear tab in the candidate list." />
+        <Control Id="Note" Type="Text" X="20" Y="162" Width="335" Height="62" NoPrefix="yes" Text="After installation, Win+Space switches to Arabic (Morocco) · Kanmli. A small test window can check that typing wach 3ndek gives the Arabic words for &quot;what do you have&quot; on your keyboard. The Kanmli menu is the gear tab in the candidate list." />
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Install" Type="PushButton" ElevationShield="yes" X="212" Y="243" Width="80" Height="17" Default="yes" Text="!(loc.VerifyReadyDlgInstall)">
           <Publish Event="EndDialog" Value="Return" />
