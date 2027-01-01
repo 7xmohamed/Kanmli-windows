@@ -65,37 +65,37 @@ layout choice and layout test window).
   hotkey helper's `--set-letters us/follow/bogus` and `--layout-test` window Save button were
   exercised locally in a temp `%LOCALAPPDATA%` sandbox (Save wrote `letters = us` and closed cleanly).
 
-## Untested (needs a human on real Windows)
+## Verified on real Windows (owner's PC, 2027-01-01)
+
+Windows 11 build 26300, installed from `Kanmli-0.6.0-x64.msi`:
+
+- **Taskbar**: one `t3` input indicator; UI Automation lists one "Tray Input Indicator"
+  ("Arabic (Morocco) | Kanmli ..."). Verified with Kanmli active in Chrome, Explorer, SearchHost
+  and the restarted OpenCode process.
+- **Layout test window (installed binary)**: Save wrote `letters = us`, `french` and `follow`
+  correctly; default radio was Follow.
+- **Typing through the installed TIP**: real SendInput scan codes into the layout test RichEdit
+  produced `واش عندك` (U+0648 U+0627 U+0634 U+0020 U+0639 U+0646 U+062F U+0643) in both
+  **US (QWERTY)** and **French (AZERTY)** modes.
+- **Uninstall** via `msiexec /x`: product, TIP and CLSID registration, Start Menu shortcut removed;
+  other keyboards (French AZERTY under en-US, Arabic 102 AZERTY under ar-MA) kept; user settings kept.
+- **Owner report (2027-01-01)**: after the manual 0.6.0 install and restarting apps, "it works
+  fine".
+
+**Upgrade note (duplicate icon after upgrading from 0.5.x)**: apps already running during the
+upgrade keep the old 0.5.x `kanmli_tip.dll` mapped in memory, and that old code still adds the
+removed `GUID_LBI_INPUTMODE` mode icon (tooltip "Kanmli", same `t3` icon), so a second `t3` icon
+can appear while that app is focused (seen in OpenCode, started before the reinstall). The 0.6.0
+DLL has no language-bar item; a fresh process loads 0.6.0 and shows one indicator. Closing the
+old app or signing out and back in loads 0.6.0 everywhere. No code regression; worth telling users
+who upgrade over 0.5.x.
+
+## Untested (still needs a human on real Windows)
 
 The harness types through the TIP's key sink in a RichEdit; it cannot see what a real app's window
-shows or how the candidate popup feels, so `windows/TESTING.md` still needs a human run: typing in
-Notepad/Word/Chromium/Start search, the AZERTY digit row on a physical keyboard, learning after
-corrections in place, and uninstall. In particular v0.6.0 needs a human to confirm:
-
-- the taskbar shows **one** Kanmli language indicator after installing the new MSI (upgrade over
-  0.5.1), and clicking it switches keyboards;
-- the installer's layout page and finish-page test window, and that a QWERTY user can type
-  `wach 3ndek` after choosing **US / UK (QWERTY)**;
-- the gear tab in the candidate popup opens the menu on a real desktop.
-
-**Owner report (2026-12-25):** after installing the v0.5.0 MSI, "it works well" - Kanmli typing
-works on the owner's Windows machine. Which specific apps and menu items were exercised was not
-recorded; the remaining checklist items above are still unconfirmed.
-
-**Owner bug report (2026-12-25):** the v0.5.0 install added keyboards they did not ask for
-(English (US): US; Arabic (Saudi Arabia): US) because enabling the TIP under ar-SA - a language
-they did not have - made Windows create the language and pull in its default layouts. Fixed in
-v0.5.1 by registering under ar-MA (0x1801) so enabling adds only the tip. On the owner's PC the
-leftovers were removed by hand (loaded layouts unloaded; Preload values with layout data
-00000401/d0010401 deleted and the rest renumbered; final state: exactly their two languages and
-two layouts).
-
-**Owner bug reports (v0.6.0 work):** (1) the taskbar showed two identical "t3" icons next to Wi-Fi;
-root cause: Windows draws the branding icon and our `GUID_LBI_INPUTMODE` mode icon side by side, and
-both used the same `brand.ico`; fixed by removing the language-bar item. (2) a QWERTY user could
-not use Kanmli: `is_fr` treated every French-language layout as AZERTY, and Follow took the first
-non-RTL HKL rather than the user's active Latin layout; fixed by checking the layout id only for
-French France AZERTY, and by an explicit layout choice + test window.
+shows or how the candidate popup feels, so the remaining items in `windows/TESTING.md` still need a
+human run: Notepad/Word/Chromium/Start search, the AZERTY digit row on a physical keyboard, 32-bit
+apps, learning after corrections in place, and a QWERTY user's own PC.
 
 ## Release
 

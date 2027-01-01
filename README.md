@@ -23,6 +23,9 @@ engine. The Windows keyboard is adapted from Type3arabi's own TSF keyboard (vend
    your Windows keyboard). It adds **only the Kanmli entry under Arabic (Morocco)**, so your other
    languages and keyboards are untouched.
 3. Restart apps that are already open (or sign out and back in): a keyboard DLL is loaded per app.
+   When upgrading from 0.5.x, close every app that was open during the upgrade (or sign out and back
+   in) before checking the taskbar: an old app keeps the previous keyboard DLL loaded and can show a
+   second `t3` icon until it is restarted.
 4. Press **Win+Space** and choose **Arabic (Morocco) · Kanmli**, then type in Notepad. The taskbar
    shows one Kanmli language indicator (the `t3` input-method icon); click it to switch keyboards.
 
@@ -161,10 +164,11 @@ install instructions.
 
 ## Status and known limits
 
-- CI proves the code builds and the keyboard logic works end-to-end in a real TSF host, but **it
-  cannot prove typing feels right in real apps**: [windows/TESTING.md](windows/TESTING.md) is the
-  manual checklist (Notepad, Word, browser, Start search, AZERTY digit row, learning, uninstall).
-  [windows/STATUS.md](windows/STATUS.md) records what is done, untested and missing.
+- CI proves the code builds and the keyboard logic works end-to-end in a real TSF host; the owner
+  also verified one taskbar icon, the layout test window and US/AZERTY typing on Windows 11.
+  [windows/TESTING.md](windows/TESTING.md) keeps the remaining manual checklist (Notepad, Word,
+  browser, Start search, AZERTY digit row, learning, uninstall).
+  [windows/STATUS.md](windows/STATUS.md) records what is done, tested and missing.
 - Engine limits inherited from the macOS app: prefixes/suffixes the model has not seen (`ma…ch`,
   `-k`, `-ha`), long `i` in Darija (correct the word once and it is remembered), and Egyptian/
   Levantine/Gulf/Iraqi are not tuned.

@@ -6,6 +6,9 @@ app**. Run these checks on Windows 10 and 11 (64-bit) after installing `Kanmli-*
 
 ## Setup
 
+- [ ] Upgrading from 0.5.x: close every app that was open during installation (or sign out and
+      back in) before checking the taskbar. Old apps keep the old keyboard DLL loaded and can show a
+      second `t3` icon until they are restarted.
 - [ ] The taskbar shows **one** Kanmli input indicator (the `t3` icon) next to the clock. Clicking it
       lists your keyboards; it is not shown twice.
 - [ ] Win+Space shows **Arabic (Morocco) · Kanmli**; your other keyboards are still present.
@@ -18,6 +21,15 @@ app**. Run these checks on Windows 10 and 11 (64-bit) after installing `Kanmli-*
       Digit row, Learn from my choices, Recently learned, Forget, Dark candidate window, Keyboard
       layout test, About). There is no "Hide this icon".
 - [ ] A 32-bit app works too (x86 DLL loaded).
+
+## Verified so far (owner's PC, 2027-01-01, 0.6.0)
+
+- [x] One `t3` taskbar indicator with Kanmli active in Chrome, Explorer, SearchHost and OpenCode
+      (after restarting the apps that were running before the upgrade).
+- [x] Layout test window Save writes `us`, `french`, `follow`; Follow is the default.
+- [x] Installed TIP types `واش عندك` from `wach 3ndek` in both US (QWERTY) and French (AZERTY)
+      modes.
+- [x] MSI uninstall removes only Kanmli and keeps the other keyboards and user settings.
 
 ## Keyboard layout choice and test (QWERTY and AZERTY)
 
