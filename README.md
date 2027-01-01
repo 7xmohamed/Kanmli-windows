@@ -18,10 +18,20 @@ engine. The Windows keyboard is adapted from Type3arabi's own TSF keyboard (vend
    [Releases](https://github.com/7xmohamed/Kanmli-windows/releases) page and double-click it. Accept
    the SmartScreen prompt ("More info → Run anyway") if it appears; the installer is not code-signed
    yet.
-2. The installer needs administrator rights and registers the keyboard for all users. It adds **only
-   the Kanmli entry under Arabic (Morocco)** — your other languages and keyboards are untouched.
+2. The installer needs administrator rights and registers the keyboard for all users. On the
+   **Keyboard layout** page choose **French (AZERTY)**, **US / UK (QWERTY)** or **Automatic** (follow
+   your Windows keyboard). It adds **only the Kanmli entry under Arabic (Morocco)**, so your other
+   languages and keyboards are untouched.
 3. Restart apps that are already open (or sign out and back in): a keyboard DLL is loaded per app.
-4. Press **Win+Space** and choose **Arabic (Morocco) · Kanmli**, then type in Notepad.
+4. Press **Win+Space** and choose **Arabic (Morocco) · Kanmli**, then type in Notepad. The taskbar
+   shows one Kanmli language indicator (the `t3` input-method icon); click it to switch keyboards.
+
+**Keyboard layout test.** Tick **Open the keyboard layout test now** on the finish page, or open
+**Kanmli keyboard layout test** from the Start Menu, or pick **Keyboard layout test...** from the
+Kanmli menu. Pick your layout, switch to Kanmli with Win+Space, click the test box and type
+`wach 3ndek`: it should become `واش عندك`. If the letters come out wrong (for example `zqch` on a QWERTY
+keyboard), pick the other layout and press **Save**; the choice is remembered and applies to the
+next word you type.
 
 Uninstall from Settings → Apps. It removes only Kanmli's entry and keeps your learned words
 (`%LOCALAPPDATA%\Kanmli`).
@@ -45,11 +55,13 @@ it, the best one highlighted.
 | Ctrl+Shift+D | switch between the last two dialects you used |
 | click a word | insert it |
 
-**Letters and the digit row.** Kanmli translates the physical keys itself, so French AZERTY and US
-QWERTY both work regardless of which Latin layout Windows has loaded. The Kanmli menu (right-click
-the input indicator) chooses **Letters: French (AZERTY)**, **US (QWERTY)**, or **follow my last Latin
-keyboard**. On AZERTY, **Digit row gives 2 3 5 6 7 8 9 without Shift** (on by default) makes the keys
-of `é " ( - è _ ç` type the digits Arabizi uses, with Shift for the characters; the `'` key stays the
+**Letters and the digit row.** Kanmli translates the keys itself, so French AZERTY and US QWERTY
+both work whichever Latin layout Windows has loaded. Pick your layout in the installer, in the
+layout test window, or in the Kanmli menu under **Letters**: **French (AZERTY)**, **US (QWERTY)**, or
+**Follow my Windows keyboard**. The Kanmli menu is the **gear tab** on the left of the candidate
+list's header while you type; the taskbar has only Windows' single language indicator for Kanmli.
+On AZERTY, **Digit row gives 2 3 5 6 7 8 9 without Shift** (on by default) makes the keys of
+`é " ( - è _ ç` type the digits Arabizi uses, with Shift for the characters; the `'` key stays the
 apostrophe (for `3'`, `7'`).
 
 **Right to left.** A keyboard cannot change a text field's direction. Set it in the app (for example
@@ -57,7 +69,7 @@ in Word: Ctrl+Shift on the right side of the keyboard; in a browser: right-click
 
 ## Dialects: Darija first
 
-The **Dialect** section of the Kanmli menu offers:
+The **Dialect** section of the Kanmli menu (the gear tab in the candidate list's header) offers:
 
 - **Darija (Moroccan)**, the default. Moroccan spelling conventions come first (الخدمة for
   `lkhedma` but لبن for `lben`, بارد for `bared`, كنبغي for `kanbghi`, والو for `walo`).
@@ -81,7 +93,7 @@ Kanmli ranks words in layers. From the bottom:
 4. **Your own learning**, which always wins: where you picked, corrected or turned down a word for a
    spelling, the layers under it no longer decide that spelling.
 
-**Your own learning** is on by default (menu: **Learn from my choices**). Picking a word (arrows then
+**Your own learning** is on by default (Kanmli menu: **Learn from my choices**). Picking a word (arrows then
 Space, Alt+number, or a click) is remembered and comes first next time. A plain Space on the first
 word counts only as a light vote, dropped if you change the word right after. Fixing a word
 afterwards (Backspace twice to reopen it, or editing it in place) teaches the final word for the
@@ -91,7 +103,7 @@ the default word list.
 
 **Writing profiles.** The engine can save what it learned as a small text profile (`.kanmli`) another
 copy of Kanmli can use as its base. On Windows the profile files are engine-backed but the
-save/load dialogs are **not wired into the menu yet** — see [windows/STATUS.md](windows/STATUS.md).
+save/load dialogs are **not wired into the menu yet** - see [windows/STATUS.md](windows/STATUS.md).
 
 ## Privacy
 
@@ -119,7 +131,7 @@ the standard list. Every miss: [results/accuracy.md](results/accuracy.md).
 ## Build from source
 
 Everything is built in **GitHub Actions** (no local install needed): the
-[windows workflow](.github/workflows/windows.yml) runs on `windows-latest` on every push — tests (a
+[windows workflow](.github/workflows/windows.yml) runs on `windows-latest` on every push - tests (a
 Darija typing test over the real model, a TSF-host harness that types through the keyboard into a
 RichEdit without installing), the WiX MSI build, static MSI validation, and a register/unregister
 smoke test. Run it by hand with **Attach the MSI to the GitHub release** checked and the green
@@ -138,7 +150,7 @@ powershell -ExecutionPolicy Bypass -File .\windows\scripts\dev-install.ps1
 
 `dev-install.ps1` builds the x64 and x86 DLLs, installs them to `%ProgramFiles%\Kanmli` with the
 model, default word list and licence files, registers the keyboard, and adds **only Kanmli's own tip
-under Arabic (Morocco)** — it never clears or rebuilds your language list.
+under Arabic (Morocco)** - it never clears or rebuilds your language list.
 `dev-uninstall.ps1` removes only Kanmli's tip (and the ar-SA entry the very first release created).
 
 ## The macOS app
