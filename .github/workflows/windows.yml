@@ -64,6 +64,10 @@ jobs:
           $env:KANMLI_HARNESS_TRACE = "1"
           & $exe
           if ($LASTEXITCODE -ne 0) { throw "harness failed (exit $LASTEXITCODE)" }
+          # Second pass with the explicit US layout (the runner's own layout is US too).
+          $env:KANMLI_HARNESS_LETTERS = "us"
+          & $exe
+          if ($LASTEXITCODE -ne 0) { throw "harness (US layout) failed (exit $LASTEXITCODE)" }
 
       - name: Build x64 + x86 DLLs and MSI
         shell: pwsh

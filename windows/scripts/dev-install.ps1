@@ -10,6 +10,7 @@
 param(
     [switch]$SkipBuild,
     [switch]$Elevated,
+    [ValidateSet("french", "us", "follow")][string]$Letters = "",
     [string]$Model = "target\type3arabi.dat"
 )
 
@@ -142,6 +143,10 @@ try {
     $check = Get-WinUserLanguageList | Where-Object { $_.LanguageTag -eq $Lang }
     if (-not ($check.InputMethodTips -contains $Tip)) {
         throw "Windows did not accept the Kanmli keyboard in the language list."
+    }
+    if ($Letters) {
+        $p = Start-Process (Join-Path $InstallDir "kanmli-hotkey.exe") -ArgumentList "--set-letters", $Letters -Wait -NoNewWindow -PassThru
+        if ($p.ExitCode -ne 0) { throw "could not save the letters layout" }
     }
 
     $userDir = Join-Path $env:LOCALAPPDATA "Kanmli"

@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Kanmli MSI (WiX v5). Per-machine x64 package carrying x64 + x86 TSF TIP DLLs.
      Registration uses only DllRegisterServer (TSF/COM APIs) and the hotkey helper's
-     enable-profile option (input.dll!InstallLayoutOrTip), which adds ONLY Kanmli's own ar-SA tip. -->
+     enable-profile option (input.dll!InstallLayoutOrTip), which adds ONLY Kanmli's own ar-MA tip.
+     The layout choice writes letters = french|us|follow into the user's settings.toml. -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
      xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="Kanmli"
@@ -21,13 +22,21 @@
     <Property Id="MSIRESTARTMANAGERCONTROL" Value="Disable" />
     <Property Id="REBOOT" Value="ReallySuppress" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT"
-              Value="Kanmli is installed. Press Win+Space and choose Arabic (Saudi Arabia) · Kanmli. Restart apps that were already open to load the keyboard. Right-click the Kanmli input indicator for the dialect and layout menu." />
+              Value="Kanmli is installed. Press Win+Space and choose Arabic (Morocco) · Kanmli. Restart apps that were already open to load the keyboard. Click the gear tab in the candidate list for the dialect, layout and learning menu." />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT"
+              Value="Open the keyboard layout test now (choose your layout and try it)" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <!-- Chosen on KanmliLayoutDlg; default keeps the automatic layout. -->
+    <Property Id="KANMLI_LETTERS" Value="follow" Secure="yes" />
 
     <StandardDirectory Id="ProgramFiles64Folder">
       <Directory Id="INSTALLFOLDER" Name="Kanmli">
         <Directory Id="X64DIR" Name="x64" />
         <Directory Id="X86DIR" Name="x86" />
       </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="KanmliMenuFolder" Name="Kanmli" />
     </StandardDirectory>
 
     <ComponentGroup Id="Core" Directory="INSTALLFOLDER">
@@ -81,6 +90,12 @@
           <RegistryValue Name="NoRepair" Type="integer" Value="1" />
         </RegistryKey>
       </Component>
+      <!-- Start Menu shortcut reopens the layout choice and test window at any time. -->
+      <Component Id="StartMenuShortcut" Directory="KanmliMenuFolder">
+        <Shortcut Id="LayoutTestShortcut" Name="Kanmli keyboard layout test"
+                  Description="Choose your keyboard layout and test Kanmli"
+                  Target="[#HotkeyExe]" Arguments="--layout-test" KeyPath="yes" />
+      </Component>
     </ComponentGroup>
 
     <Feature Id="Main" Title="Kanmli" Level="1">
@@ -96,11 +111,17 @@
                   ExeCommand="&quot;[System64Folder]regsvr32.exe&quot; /s /u &quot;[#TipX64Dll]&quot;" />
     <CustomAction Id="UnregisterX86" Directory="INSTALLFOLDER" Execute="deferred" Impersonate="no" Return="ignore"
                   ExeCommand="&quot;[SystemFolder]regsvr32.exe&quot; /s /u &quot;[#TipX86Dll]&quot;" />
-    <!-- Per-user step (as the installing user): adds ONLY Kanmli's ar-SA tip, never clears other keyboards. -->
+    <!-- Per-user step (as the installing user): adds ONLY Kanmli's ar-MA tip, never clears other keyboards. -->
     <CustomAction Id="EnableProfile" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
                   ExeCommand="&quot;[#HotkeyExe]&quot; --enable-profile" />
     <CustomAction Id="DisableProfile" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
                   ExeCommand="&quot;[#HotkeyExe]&quot; --disable-profile" />
+    <!-- Per-user step: saves the layout chosen on KanmliLayoutDlg (only writes settings.toml). -->
+    <CustomAction Id="SetLetters" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+                  ExeCommand="&quot;[#HotkeyExe]&quot; --set-letters [KANMLI_LETTERS]" />
+    <!-- Opened from the finish page checkbox; runs the installed helper as the user. -->
+    <CustomAction Id="LaunchLayoutTest" Directory="INSTALLFOLDER" Execute="immediate" Return="asyncNoWait"
+                  ExeCommand="&quot;[#HotkeyExe]&quot; --layout-test" />
 
     <InstallExecuteSequence>
       <Custom Action="DisableProfile" Before="InstallInitialize"
@@ -110,6 +131,7 @@
       <Custom Action="RegisterX64" After="InstallFiles" Condition="NOT REMOVE" />
       <Custom Action="RegisterX86" After="RegisterX64" Condition="NOT REMOVE" />
       <Custom Action="EnableProfile" After="InstallFinalize" Condition="NOT REMOVE" />
+      <Custom Action="SetLetters" After="EnableProfile" Condition="NOT REMOVE" />
     </InstallExecuteSequence>
 
     <WixVariable Id="WixUILicenseRtf" Value="$(var.Payload)\License.rtf" />
@@ -117,6 +139,32 @@
     <WixVariable Id="WixUIBannerBmp" Value="$(var.Payload)\WixUIBanner.bmp" />
     <UI>
       <ui:WixUI Id="WixUI_Minimal" />
+      <!-- Keyboard layout choice after the license page: which letters Kanmli turns into Arabic. -->
+      <Dialog Id="KanmliLayoutDlg" Width="370" Height="270" Title="!(loc.WelcomeEulaDlg_Title)">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Keyboard layout" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="320" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose the letters your keyboard types. You can change this later in Kanmli." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="LettersGroup" Type="RadioButtonGroup" X="20" Y="62" Width="335" Height="90" Property="KANMLI_LETTERS">
+          <RadioButton Value="french" X="0" Y="0" Width="335" Height="18" Text="French (AZERTY) - digits 1234567890 on the top row without Shift" />
+          <RadioButton Value="us" X="0" Y="26" Width="335" Height="18" Text="US / UK (QWERTY) - digits 1234567890 on the top row" />
+          <RadioButton Value="follow" X="0" Y="52" Width="335" Height="18" Text="Automatic - follow my Windows keyboard" />
+        </Control>
+        <Control Id="Note" Type="Text" X="20" Y="162" Width="335" Height="62" NoPrefix="yes" Text="After installation, Win+Space switches to Arabic (Morocco) · Kanmli. A small test window can check wach 3ndek becomes واش عندك on your keyboard. The Kanmli menu is the gear tab in the candidate list." />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Install" Type="PushButton" ElevationShield="yes" X="212" Y="243" Width="80" Height="17" Default="yes" Text="!(loc.VerifyReadyDlgInstall)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+      <InstallUISequence>
+        <Show Dialog="KanmliLayoutDlg" After="WelcomeEulaDlg" Condition="NOT Installed" />
+      </InstallUISequence>
+      <!-- Finish page checkbox: open the layout test window (helper runs as the user). -->
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchLayoutTest"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" Order="1" />
     </UI>
   </Package>
 </Wix>

@@ -77,6 +77,18 @@ try {
     }
     Check (@(Nodes "//w:CustomAction[@Id='EnableProfile']").Count -eq 1) "EnableProfile adds only Kanmli's own tip"
     Check (@(Nodes "//w:CustomAction[@Id='DisableProfile']").Count -eq 1) "DisableProfile removes only Kanmli's own tip"
+    $setLetters = @(Nodes "//w:CustomAction[@Id='SetLetters']")
+    Check ($setLetters.Count -eq 1 -and $setLetters[0].ExeCommand -match '--set-letters') "SetLetters saves the layout choice"
+    $launch = @(Nodes "//w:CustomAction[@Id='LaunchLayoutTest']")
+    Check ($launch.Count -eq 1 -and $launch[0].ExeCommand -match '--layout-test') "finish page opens the layout test"
+
+    Write-Host "== Layout choice"
+    Check ((Prop "KANMLI_LETTERS") -eq "follow") "default layout is automatic (follow)"
+    Check (@(Nodes "//w:Dialog[@Id='KanmliLayoutDlg']").Count -eq 1) "KanmliLayoutDlg dialog present"
+    $radios = @(Nodes "//w:RadioButton")
+    $values = @($radios | ForEach-Object { $_.Value })
+    Check ($values -contains "french" -and $values -contains "us" -and $values -contains "follow") "layout radios: french, us, follow"
+    Check (@(Nodes "//w:Shortcut" | Where-Object { $_.Name -match 'layout test' -and $_.Arguments -match '--layout-test' }).Count -eq 1) "Start Menu layout test shortcut"
 
     Write-Host ""
     if ($failed -gt 0) { throw "$failed MSI check(s) failed" }
