@@ -139,7 +139,6 @@ pub struct Settings {
     pub digit_row: bool,
     pub learning: bool,
     pub theme: Theme,
-    pub tray_icon: bool,
 }
 
 impl Default for Settings {
@@ -151,7 +150,6 @@ impl Default for Settings {
             digit_row: true,
             learning: true,
             theme: Theme::Light,
-            tray_icon: true,
         }
     }
 }
@@ -198,7 +196,6 @@ impl Settings {
                         Theme::Light
                     }
                 }
-                "tray_icon" => s.tray_icon = v != "false" && v != "0",
                 _ => {}
             }
         }
@@ -217,14 +214,13 @@ impl Settings {
         let path = Self::path();
         std::fs::create_dir_all(path.parent()?).ok()?;
         let text = format!(
-            "dialect = {}\nprevious_dialect = {}\nletters = {}\ndigit_row = {}\nlearning = {}\ntheme = {}\ntray_icon = {}\n",
+            "dialect = {}\nprevious_dialect = {}\nletters = {}\ndigit_row = {}\nlearning = {}\ntheme = {}\n",
             self.dialect.key(),
             self.previous_dialect.key(),
             self.letters.key(),
             self.digit_row,
             self.learning,
             if self.theme == Theme::Dark { "dark" } else { "light" },
-            self.tray_icon,
         );
         let tmp = path.with_extension("toml.kanmli-tmp");
         std::fs::write(&tmp, text).ok()?;

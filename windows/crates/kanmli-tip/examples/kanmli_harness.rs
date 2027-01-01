@@ -18,22 +18,23 @@ use std::cell::Cell;
 use std::ffi::CString;
 use std::path::{Path, PathBuf};
 use windows::core::{w, Interface, PCWSTR};
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::System::LibraryLoader::LoadLibraryW;
 use windows::Win32::UI::HiDpi::GetDpiForWindow;
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardState, SetFocus, SetKeyboardState};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetKeyboardState, SetFocus, SetKeyboardState, HKL,
+};
 use windows::Win32::UI::TextServices::{
-    CLSID_TF_ThreadMgr, ITfContext, ITfKeyEventSink, ITfLangBarItemButton, ITfTextInputProcessor,
-    ITfThreadMgr, GUID_LBI_INPUTMODE, TF_LANGBARITEMINFO, TF_LBI_CLK_RIGHT,
-    TF_LBI_STYLE_SHOWNINTRAY,
+    CLSID_TF_ThreadMgr, ITfContext, ITfKeyEventSink, ITfTextInputProcessor, ITfThreadMgr,
+    GUID_LBI_INPUTMODE, TF_LANGBARITEMINFO,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DestroyIcon, DispatchMessageW, EndMenu, FindWindowExW,
-    GetAncestor, GetClientRect, GetMenuItemCount, GetMenuState, GetMenuStringW, GetSubMenu,
-    GetWindow, GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EndMenu, FindWindowExW, GetAncestor,
+    GetClientRect, GetMenuItemCount, GetMenuState, GetMenuStringW, GetSubMenu, GetWindow,
+    GetWindowLongPtrW, GetWindowRect, GetWindowTextLengthW, GetWindowTextW,
     GetWindowThreadProcessId, KillTimer, PeekMessageW, RegisterClassW, SendMessageW,
     SetLayeredWindowAttributes, SetTimer, SetWindowLongPtrW, SetWindowPos, SetWindowTextW,
     ShowWindow, GA_ROOT, GWL_EXSTYLE, GW_OWNER, LWA_ALPHA, MF_BYPOSITION, MF_CHECKED, MF_GRAYED,
@@ -77,12 +78,24 @@ fn text(edit: HWND) -> String {
     }
 }
 
+/// HKL whose key table the harness uses to turn letters into scan codes: the host layout by
+/// default (like a real keyboard), or the layout pinned with `KANMLI_HARNESS_LETTERS`. Without
+/// this an explicit `us` run on an AZERTY PC would send AZERTY scan codes.
+fn harness_hkl() -> HKL {
+    match std::env::var("KANMLI_HARNESS_LETTERS").as_deref() {
+        Ok("us") => HKL(0x0409_0409 as *mut core::ffi::c_void),
+        Ok("french") => HKL(0x040C_0409 as *mut core::ffi::c_void),
+        // SAFETY: GetKeyboardLayout(0) returns this thread's active layout.
+        _ => unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout(0) },
+    }
+}
+
 /// Virtual key + lParam for a key down.
 fn key(vk: u16) -> (WPARAM, LPARAM) {
-    // SAFETY: MapVirtualKeyW has no preconditions.
+    // SAFETY: plain Win32 queries with valid arguments; vk is one of the harness's known keys.
     unsafe {
-        use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VK_TO_VSC};
-        let scan = MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) as isize;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyExW, MAPVK_VK_TO_VSC};
+        let scan = MapVirtualKeyExW(vk as u32, MAPVK_VK_TO_VSC, Some(harness_hkl())) as isize;
         (WPARAM(vk as usize), LPARAM(1 | (scan << 16)))
     }
 }
@@ -176,12 +189,23 @@ fn mouse(msg: u32, wparam: usize, at: impl Fn(i32, i32, f32) -> (i32, i32)) -> b
     true
 }
 
-/// The TIP's input-indicator button, found the way Windows finds it: by GUID_LBI_INPUTMODE.
-fn tray_button(tm: &ITfThreadMgr) -> Option<ITfLangBarItemButton> {
+/// The taskbar must show only Windows' language indicator for Kanmli: no `GUID_LBI_INPUTMODE`
+/// language-bar item. Windows draws the profile's branding icon *and* a mode icon side by side
+/// when a TIP adds that item, which showed two identical "t3" icons next to the Wi-Fi icon.
+fn check_no_mode_icon(tm: &ITfThreadMgr) -> Result<(), String> {
     // SAFETY: plain COM casts on our own thread manager.
-    unsafe {
-        let mgr: windows::Win32::UI::TextServices::ITfLangBarItemMgr = tm.cast().ok()?;
-        mgr.GetItem(&GUID_LBI_INPUTMODE).ok()?.cast().ok()
+    let mgr: windows::Win32::UI::TextServices::ITfLangBarItemMgr =
+        tm.cast().map_err(|e| format!("langbar mgr: {e}"))?;
+    match unsafe { mgr.GetItem(&GUID_LBI_INPUTMODE) } {
+        Ok(item) => {
+            let mut info = TF_LANGBARITEMINFO::default();
+            let _ = unsafe { item.GetInfo(&mut info) };
+            Err(format!(
+                "a GUID_LBI_INPUTMODE language-bar item exists (style {:#x})",
+                info.dwStyle
+            ))
+        }
+        Err(_) => Ok(()),
     }
 }
 
@@ -245,57 +269,45 @@ unsafe extern "system" fn read_and_close_menu(_: HWND, _: u32, id: usize, _: u32
     let _ = EndMenu();
 }
 
-/// The tray button: label Kanmli, a real icon, and the right-click menu with the Dialect submenu
-/// (7 items), Letters (3), the digit-row and learning toggles, and About.
-fn check_tray(tm: &ITfThreadMgr) -> Result<(), String> {
-    let b = tray_button(tm).ok_or("no GUID_LBI_INPUTMODE item")?;
-    // SAFETY: plain COM calls on our own tray item.
-    unsafe {
-        let mut info = TF_LANGBARITEMINFO::default();
-        b.GetInfo(&mut info).map_err(|e| format!("GetInfo: {e}"))?;
-        if info.guidItem != GUID_LBI_INPUTMODE || info.dwStyle & TF_LBI_STYLE_SHOWNINTRAY == 0 {
-            return Err("GetInfo: wrong item/style".into());
-        }
-        let icon = b.GetIcon().map_err(|e| format!("GetIcon: {e}"))?;
-        if icon.is_invalid() {
-            return Err("GetIcon: no icon".into());
-        }
-        let _ = DestroyIcon(icon);
-        let label = b.GetText().map_err(|e| format!("GetText: {e}"))?;
-        if label != "Kanmli" {
-            return Err(format!("label: {label}"));
-        }
-    }
+/// The candidate list's gear tab opens the Kanmli menu: Dialect (7), Letters (3), digit row,
+/// learning, layout test and About; no "Hide this icon" (the taskbar indicator is Windows' own).
+fn check_popup_menu() -> Result<(), String> {
     MENU_SEEN.lock().unwrap().clear();
     // SAFETY: menus created and destroyed on this thread; SetTimer with a static callback.
     unsafe {
         SetTimer(None, 0, 300, Some(read_and_close_menu));
-        let area = RECT {
-            left: 600,
-            top: 400,
-            right: 624,
-            bottom: 424,
-        };
-        b.OnClick(TF_LBI_CLK_RIGHT, POINT { x: 612, y: 400 }, &area)
-            .map_err(|e| format!("OnClick(right): {e}"))?;
+    }
+    // The Settings tab: x 6..36, y 0..22 at 96 DPI (metrics::HEADER_H, paint_settings_tab).
+    if !mouse(WM_LBUTTONDOWN, 0x1, |_, _, s| {
+        let px = |v: f32| (v * s).round() as i32;
+        (px(21.0), px(9.0))
+    }) {
+        return Err("popup not found".into());
     }
     pump();
     let seen = MENU_SEEN.lock().unwrap().clone();
-    println!("  tray menu: {seen:?}");
+    println!("  menu: {seen:?}");
     let ok = seen.iter().any(|l| l.0.contains("Darija (Moroccan)"))
         && seen.iter().any(|l| l.0.contains("Standard Arabic"))
         && seen.iter().any(|l| l.0.contains("Egyptian"))
         && seen.iter().any(|l| l.0.contains("Automatic"))
         && seen.iter().any(|l| l.0.contains("French (AZERTY)"))
         && seen.iter().any(|l| l.0.contains("US (QWERTY)"))
+        && seen
+            .iter()
+            .any(|l| l.0.contains("Follow my Windows keyboard"))
         && seen.iter().any(|l| l.0.contains("Digit row gives 2 3 5 6 7 8 9"))
         && seen.iter().any(|l| l.0.contains("Learn from my choices"))
+        && seen.iter().any(|l| l.0.contains("Keyboard layout test"))
         && seen.iter().any(|l| l.0.contains("About Kanmli"))
+        && !seen.iter().any(|l| l.0.contains("Hide this icon"))
         && seen.iter().any(|l| l.3 == 7)
         && seen.iter().any(|l| l.3 == 3)
         // Darija is checked by default; only the two informational lines are grayed on purpose
         // (separators read as grayed).
-        && seen.iter().any(|l| l.0.contains("Darija (Moroccan)") && l.1 && !l.2)
+        && seen
+            .iter()
+            .any(|l| l.0.contains("Darija (Moroccan)") && l.1 && !l.2)
         && !seen.iter().any(|l| l.0.contains("Digit row") && l.2)
         && !seen.iter().any(|l| l.0.contains("About Kanmli") && l.2);
     if ok {
@@ -476,6 +488,14 @@ fn run() -> i32 {
     let sandbox = std::env::temp_dir().join(format!("kanmli-harness-{}", std::process::id()));
     let _ = std::fs::create_dir_all(sandbox.join("Kanmli"));
     std::env::set_var("LOCALAPPDATA", &sandbox);
+    // KANMLI_HARNESS_LETTERS=french|us|follow: pin the letters layout in the sandbox. The harness
+    // types US scan codes, so on an AZERTY PC it needs `us` (CI's runner is US QWERTY already).
+    if let Ok(mode) = std::env::var("KANMLI_HARNESS_LETTERS") {
+        let _ = std::fs::write(
+            sandbox.join("Kanmli").join("settings.toml"),
+            format!("letters = {mode}\n"),
+        );
+    }
     // The TIP looks for type3arabi.dat / default-words.tsv next to its module (this exe).
     if let Ok(repo) = std::env::var("KANMLI_HARNESS_REPO") {
         let repo = PathBuf::from(repo);
@@ -587,11 +607,11 @@ fn run_in_sandbox() -> i32 {
         }
         let sink: ITfKeyEventSink = tip.cast().expect("key sink");
 
-        if let Err(e) = check_tray(&tm) {
-            println!("FAIL: tray: {e}");
+        if let Err(e) = check_no_mode_icon(&tm) {
+            println!("FAIL: taskbar mode icon: {e}");
             return 7;
         }
-        println!("PASS tray button and menu (Dialect 7, Letters 3)");
+        println!("PASS no taskbar mode icon (only Windows' language indicator)");
 
         // Popup owned by the host window (docs/02 §9).
         let _ = type_keys(&sink, &ctx, "wach");
@@ -649,6 +669,12 @@ fn run_in_sandbox() -> i32 {
             }
             println!("PASS popup follows the field when its window moves");
         }
+        // The gear tab in the popup's header opens the Kanmli menu.
+        if let Err(e) = check_popup_menu() {
+            println!("FAIL: menu: {e}");
+            return 8;
+        }
+        println!("PASS gear tab opens the Kanmli menu (Dialect 7, Letters 3)");
         esc(&sink, &ctx);
         hide_popup();
 

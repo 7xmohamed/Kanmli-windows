@@ -10,14 +10,14 @@ use crate::anchor;
 use crate::ids::{GUID_PRESERVED_SWITCH, REINJECT_MAGIC};
 use crate::keyrouter::{classify, classify_scopes, Action, ContextMode, Decision, Key, ScopeClass};
 use crate::settings::{Dialect, Letters, Settings, Theme};
-use crate::traymenu::{self, Effect, Item};
+use crate::traymenu::{self, Effect};
 use crate::win::compose::EditSession;
 use crate::win::context::{evaluate_context_mode, input_scopes};
 use crate::win::display::{DisplayAttributeInfo, EnumDisplayAttributeInfo, GUID_ATTR_INPUT};
 use crate::win::dll::{self, add_object, release_object};
 use crate::win::guard::{guard, is_disabled};
-use crate::win::keys::translate_key;
-use crate::win::langbar::{self, ModeButton, TrayOwner};
+use crate::win::keys::{follow_hint, translate_key};
+use crate::win::menu;
 use kanmli_core::api::{CandidateList, CommitInfo, LearnedItem};
 use kanmli_core::{
     Kanmli, KANMLI_ENTER, KANMLI_PICK, KANMLI_PUNCT, KANMLI_RAW, KANMLI_RAW_SPACE, KANMLI_SPACE,
@@ -31,9 +31,7 @@ use std::rc::Rc;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use windows::core::{implement, Interface, BOOL, GUID};
-use windows::Win32::Foundation::{
-    E_FAIL, E_INVALIDARG, E_NOTIMPL, HWND, LPARAM, POINT, RECT, WPARAM,
-};
+use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, HWND, LPARAM, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Gdi::{ClientToScreen, MonitorFromPoint, MONITOR_DEFAULTTONULL};
 use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_INPROC_SERVER};
 use windows::Win32::System::Variant::VARIANT;
@@ -44,14 +42,13 @@ use windows::Win32::UI::TextServices::{
     ITfDisplayAttributeInfo, ITfDisplayAttributeProvider, ITfDisplayAttributeProvider_Impl,
     ITfDocumentMgr, ITfEditRecord, ITfEditSession, ITfFnConfigure, ITfFnConfigure_Impl,
     ITfFunction_Impl, ITfInsertAtSelection, ITfKeyEventSink, ITfKeyEventSink_Impl, ITfKeystrokeMgr,
-    ITfLangBarItemButton, ITfLangBarItemMgr, ITfRange, ITfSource, ITfTextEditSink,
-    ITfTextEditSink_Impl, ITfTextInputProcessor, ITfTextInputProcessorEx,
-    ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl, ITfTextLayoutSink,
-    ITfTextLayoutSink_Impl, ITfThreadFocusSink, ITfThreadFocusSink_Impl, ITfThreadMgr,
-    ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl, TfLayoutCode, GUID_PROP_ATTRIBUTE,
-    TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START, TF_DEFAULT_SELECTION, TF_ES_ASYNC, TF_ES_READWRITE,
-    TF_ES_SYNC, TF_IAS_QUERYONLY, TF_INVALID_COOKIE, TF_SELECTION, TF_SELECTIONSTYLE,
-    TF_TMAE_SECUREMODE,
+    ITfRange, ITfSource, ITfTextEditSink, ITfTextEditSink_Impl, ITfTextInputProcessor,
+    ITfTextInputProcessorEx, ITfTextInputProcessorEx_Impl, ITfTextInputProcessor_Impl,
+    ITfTextLayoutSink, ITfTextLayoutSink_Impl, ITfThreadFocusSink, ITfThreadFocusSink_Impl,
+    ITfThreadMgr, ITfThreadMgrEventSink, ITfThreadMgrEventSink_Impl, TfLayoutCode,
+    GUID_PROP_ATTRIBUTE, TF_AE_NONE, TF_ANCHOR_END, TF_ANCHOR_START, TF_DEFAULT_SELECTION,
+    TF_ES_ASYNC, TF_ES_READWRITE, TF_ES_SYNC, TF_IAS_QUERYONLY, TF_INVALID_COOKIE, TF_SELECTION,
+    TF_SELECTIONSTYLE, TF_TMAE_SECUREMODE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetAncestor, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetMessageExtraInfo,
@@ -294,7 +291,6 @@ pub struct State {
     layout_sink: u32,
     scope: (usize, ScopeClass),
     scope_stamp: (usize, usize, isize, i32),
-    mode_button: Option<ITfLangBarItemButton>,
 }
 
 impl State {
@@ -353,7 +349,9 @@ impl State {
             rows,
             highlighted: self.selected.min(limit.saturating_sub(1)),
             footer: Footer::Hints,
-            settings: false,
+            // The settings tab (gear) in the header opens the Kanmli menu; the taskbar shows only
+            // the Windows language indicator.
+            settings: self.settings_allowed,
         })
     }
 }
@@ -490,7 +488,6 @@ impl TextService {
                 layout_sink: TF_INVALID_COOKIE,
                 scope: (0, ScopeClass::Normal),
                 scope_stamp: (0, 0, 0, 0),
-                mode_button: None,
             }),
             pending: Rc::new(Cell::new(0)),
             terminated: Cell::new(false),
@@ -522,7 +519,6 @@ impl ITfTextInputProcessor_Impl for TextService_Impl {
         // Not `guard`: unadvising sinks and destroying the popup must happen in passthrough too.
         let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.finalize_composition();
-            self.remove_tray_button();
             let (tm, tid, c_mgr, c_focus, key_sink, popup) = {
                 let Ok(mut s) = self.state.try_borrow_mut() else {
                     return Ok(());
@@ -635,7 +631,6 @@ impl ITfTextInputProcessorEx_Impl for TextService_Impl {
                 s.key_sink = key_sink;
                 s.attr_input = atom;
             }
-            self.sync_tray();
             Ok(())
         })
     }
@@ -683,16 +678,13 @@ impl ITfThreadMgrEventSink_Impl for TextService_Impl {
 impl ITfThreadFocusSink_Impl for TextService_Impl {
     fn OnSetThreadFocus(&self) -> windows::core::Result<()> {
         let r = guard(Ok(()), || {
-            let reloaded = self.state.try_borrow_mut().is_ok_and(|mut s| {
+            let _ = self.state.try_borrow_mut().is_ok_and(|mut s| {
                 if !s.composing() {
                     reload_settings(&mut s)
                 } else {
                     false
                 }
             });
-            if reloaded {
-                self.sync_tray();
-            }
             self.show_popup();
             Ok(())
         });
@@ -965,69 +957,57 @@ impl ITfFnConfigure_Impl for TextService_Impl {
         _langid: u16,
         _rguidprofile: *const GUID,
     ) -> windows::core::Result<()> {
-        // Use the input indicator's right-click menu instead of a separate Settings app.
-        Err(E_NOTIMPL.into())
+        guard(Err(E_FAIL.into()), || {
+            // Keyboard options in Windows Settings open the layout test window.
+            let secure = self
+                .state
+                .try_borrow()
+                .map(|s| s.secure_mode)
+                .unwrap_or(true);
+            if secure || kanmli_paths::is_app_container() || !self.spawn_layout_test() {
+                return Err(E_FAIL.into());
+            }
+            Ok(())
+        })
     }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Tray menu
+// Menu, Latin switch and the layout test window
 
-impl TrayOwner for TextService_Impl {
-    fn tray_menu(&self) -> Option<(Vec<Item>, bool)> {
-        let (settings, score, base, can_write) = {
-            let s = self.state.try_borrow().ok()?;
-            let (score, base) =
-                with_kanmli(|kn| (s.settings.score_line(kn), Settings::base_line(kn)))
-                    .unwrap_or_default();
-            (s.settings.clone(), score, base, s.settings_allowed)
-        };
-        Some((
-            traymenu::build(&settings, &score, &base, can_write),
-            can_write,
-        ))
-    }
-
-    fn tray_windows_latin(&self) {
-        self.finalize_composition();
-        let mut list = [HKL::default(); 64];
-        // SAFETY: the slice is a valid writable buffer.
-        let n = unsafe { GetKeyboardLayoutList(Some(&mut list)) } as usize;
-        let loaded: Vec<usize> = list[..n.min(list.len())]
-            .iter()
-            .map(|h| h.0 as usize)
-            .collect();
-        let Some(hkl) = crate::traymenu::latin_layout(&loaded) else {
+impl TextService_Impl {
+    /// Show the Kanmli menu (the candidate window's gear tab). Mouse path, never the key path.
+    fn show_kanmli_menu(&self) {
+        let Ok((settings, allowed)) = self
+            .state
+            .try_borrow()
+            .map(|s| (s.settings.clone(), s.settings_allowed))
+        else {
             return;
         };
-        // SAFETY: GetFocus is this (the app's) thread's focus window.
-        let target = unsafe {
-            let focus = GetFocus();
-            if focus.is_invalid() {
-                GetForegroundWindow()
-            } else {
-                GetAncestor(focus, GA_ROOT)
-            }
+        let (score, base) = with_kanmli(|kn| (settings.score_line(kn), Settings::base_line(kn)))
+            .unwrap_or_default();
+        let items = traymenu::build(&settings, &score, &base, allowed, &follow_hint());
+        let Some(cmd) = menu::show_menu(&items, menu::arabic_ui()) else {
+            return;
         };
-        if !target.is_invalid() {
-            // SAFETY: posting a standard message to a top-level window (no setting changes).
-            unsafe {
-                let _ = PostMessageW(
-                    Some(target),
-                    WM_INPUTLANGCHANGEREQUEST,
-                    WPARAM(0),
-                    LPARAM(hkl as isize),
-                );
-            }
-        }
+        self.menu_command(cmd);
     }
 
-    fn tray_command(&self, cmd: u32) {
+    fn menu_command(&self, cmd: u32) {
+        if cmd == traymenu::CMD_WINDOWS_LATIN {
+            self.windows_latin();
+            return;
+        }
+        if cmd == traymenu::CMD_ABOUT {
+            self.show_about();
+            return;
+        }
         if !self.state.try_borrow().is_ok_and(|s| s.settings_allowed) {
             return;
         }
         self.finalize_composition();
-        // Mouse path: read/update settings, apply to the engine, save atomically.
+        // Mouse path: update settings, apply to the engine, save atomically.
         let effect = match self.state.try_borrow_mut() {
             Ok(mut s) => {
                 let effect = traymenu::apply(cmd, &mut s.settings);
@@ -1039,7 +1019,12 @@ impl TrayOwner for TextService_Impl {
             Err(_) => return,
         };
         match effect {
-            Effect::Settings => self.sync_tray(),
+            Effect::Settings => {}
+            Effect::LayoutTest => {
+                if !self.spawn_layout_test() {
+                    kanmli_paths::log_error("menu: could not start the layout test");
+                }
+            }
             Effect::Forget => {
                 // SAFETY: plain MessageBoxW with static strings.
                 let answer = unsafe {
@@ -1088,129 +1073,153 @@ impl TrayOwner for TextService_Impl {
                     );
                 }
             }
-            Effect::About => {
-                let (dialect, letters, words) = {
-                    let s = self.state.try_borrow().ok();
-                    let letters = s.as_ref().map(|s| s.settings.letters);
-                    let dialect = s.as_ref().map(|s| s.settings.dialect.badge());
-                    let words = with_kanmli(|kn| kn.default_words());
-                    (dialect, letters, words)
-                };
-                let text = format!(
-                    "Kanmli 0.5.0\n\nType Arabic in Latin letters (Arabizi), offline. Darija first.\n\
-                     Space: insert the highlighted word · Enter: without a space · ↑↓/Tab/Alt+1–9: choose · \
-                     Esc: keep the Latin · Shift+Space: Latin and a space · Ctrl+Shift+D: switch dialect.\n\n\
-                     Dialect: {}\nLetters: {}\nDefault word list: {} words, {} names.\n\n\
-                     Engine: Type3arabi 1.1.5 (Apache-2.0). Language model: CC BY-NC-SA 4.0, non-commercial use only.",
-                    dialect.unwrap_or_else(|| "Darija · دارجة".into()),
-                    match letters {
-                        Some(Letters::French) => "French (AZERTY)",
-                        Some(Letters::Us) => "US (QWERTY)",
-                        _ => "Follow my last Latin keyboard",
-                    },
-                    words.map(|w| w.words).unwrap_or(0),
-                    words.map(|w| w.names).unwrap_or(0),
-                );
-                let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
-                // SAFETY: NUL-terminated UTF-16 string of the message box.
-                unsafe {
-                    let _ = MessageBoxW(
-                        None,
-                        windows::core::PCWSTR(wide.as_ptr()),
-                        windows::core::w!("About Kanmli"),
-                        windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_STYLE(0x40),
-                    );
-                }
-            }
             _ => {}
         }
     }
 
-    fn tray_secure(&self) -> bool {
-        self.state
-            .try_borrow()
-            .map(|s| s.secure_mode)
-            .unwrap_or(true)
+    fn show_about(&self) {
+        let (dialect, letters, words) = {
+            let s = self.state.try_borrow().ok();
+            let letters = s.as_ref().map(|s| s.settings.letters);
+            let dialect = s.as_ref().map(|s| s.settings.dialect.badge());
+            let words = with_kanmli(|kn| kn.default_words());
+            (dialect, letters, words)
+        };
+        let letters_label = match letters {
+            Some(Letters::French) => "French (AZERTY)".to_string(),
+            Some(Letters::Us) => "US (QWERTY)".to_string(),
+            _ => format!("Follow my Windows keyboard ({})", follow_hint()),
+        };
+        let text = format!(
+            "Kanmli {}\n\nType Arabic in Latin letters (Arabizi), offline. Darija first.\n\
+             Space: insert the highlighted word · Enter: without a space · ↑↓/Tab/Alt+1–9: choose · \
+             Esc: keep the Latin · Shift+Space: Latin and a space · Ctrl+Shift+D: switch dialect.\n\
+             The Kanmli menu (gear tab in the candidate list) has the dialect, letters layout, \
+             learning and layout test.\n\n\
+             Dialect: {}\nLetters: {}\nDefault word list: {} words, {} names.\n\n\
+             Engine: Type3arabi 1.1.5 (Apache-2.0). Language model: CC BY-NC-SA 4.0, non-commercial use only.",
+            env!("CARGO_PKG_VERSION"),
+            dialect.unwrap_or_else(|| "Darija · دارجة".into()),
+            letters_label,
+            words.map(|w| w.words).unwrap_or(0),
+            words.map(|w| w.names).unwrap_or(0),
+        );
+        let wide: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: NUL-terminated UTF-16 string of the message box.
+        unsafe {
+            let _ = MessageBoxW(
+                None,
+                windows::core::PCWSTR(wide.as_ptr()),
+                windows::core::w!("About Kanmli"),
+                windows::Win32::UI::WindowsAndMessaging::MESSAGEBOX_STYLE(0x40),
+            );
+        }
+    }
+
+    /// Hand this app over to Windows' own Latin keyboard (English first, else the first non-Arabic
+    /// layout), the same request Windows' own switcher posts.
+    fn windows_latin(&self) {
+        self.finalize_composition();
+        let mut list = [HKL::default(); 64];
+        // SAFETY: the slice is a valid writable buffer.
+        let n = unsafe { GetKeyboardLayoutList(Some(&mut list)) } as usize;
+        let loaded: Vec<usize> = list[..n.min(list.len())]
+            .iter()
+            .map(|h| h.0 as usize)
+            .collect();
+        let Some(hkl) = crate::traymenu::latin_layout(&loaded) else {
+            return;
+        };
+        // SAFETY: GetFocus is this (the app's) thread's focus window.
+        let target = unsafe {
+            let focus = GetFocus();
+            if focus.is_invalid() {
+                GetForegroundWindow()
+            } else {
+                GetAncestor(focus, GA_ROOT)
+            }
+        };
+        if !target.is_invalid() {
+            // SAFETY: posting a standard message to a top-level window (no setting changes).
+            unsafe {
+                let _ = PostMessageW(
+                    Some(target),
+                    WM_INPUTLANGCHANGEREQUEST,
+                    WPARAM(0),
+                    LPARAM(hkl as isize),
+                );
+            }
+        }
+    }
+
+    /// Start the layout test window (`kanmli-hotkey.exe --layout-test`, installed next to the
+    /// `x64`/`x86` folders). CreateProcessW, not ShellExecuteW: this can run on a host's UI thread.
+    fn spawn_layout_test(&self) -> bool {
+        let Some(dll) = dll::dll_path() else {
+            return false;
+        };
+        let Some(exe) = dll
+            .ancestors()
+            .skip(1)
+            .take(2)
+            .map(|d| d.join("kanmli-hotkey.exe"))
+            .find(|p| p.is_file())
+        else {
+            return false;
+        };
+        // SAFETY: NUL-terminated buffers that outlive the call; `cmd` is writable as
+        // CreateProcessW requires; the returned handles are closed right away.
+        unsafe {
+            use windows::Win32::System::Threading::{
+                CreateProcessW, PROCESS_CREATION_FLAGS, PROCESS_INFORMATION, STARTUPINFOW,
+            };
+            let app: Vec<u16> = exe
+                .as_os_str()
+                .to_string_lossy()
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let mut cmd: Vec<u16> = format!("\"{}\" --layout-test", exe.display())
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let dir: Vec<u16> = exe
+                .parent()
+                .map(|d| d.as_os_str().to_string_lossy().into_owned())
+                .unwrap_or_default()
+                .encode_utf16()
+                .chain(std::iter::once(0))
+                .collect();
+            let si = STARTUPINFOW {
+                cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                ..Default::default()
+            };
+            let mut pi = PROCESS_INFORMATION::default();
+            let ok = CreateProcessW(
+                windows::core::PCWSTR(app.as_ptr()),
+                Some(windows::core::PWSTR(cmd.as_mut_ptr())),
+                None,
+                None,
+                false,
+                PROCESS_CREATION_FLAGS(0),
+                None,
+                windows::core::PCWSTR(dir.as_ptr()),
+                &si,
+                &mut pi,
+            )
+            .is_ok();
+            if ok {
+                let _ = windows::Win32::Foundation::CloseHandle(pi.hThread);
+                let _ = windows::Win32::Foundation::CloseHandle(pi.hProcess);
+            }
+            ok
+        }
     }
 }
 
+// ---------------------------------------------------------------------------------------------
+
 impl TextService_Impl {
-    fn sync_tray(&self) {
-        let (want, has, tm) = {
-            let Ok(s) = self.state.try_borrow() else {
-                return;
-            };
-            (
-                s.settings.tray_icon,
-                s.mode_button.is_some(),
-                s.thread_mgr.clone(),
-            )
-        };
-        if want == has {
-            return;
-        }
-        if !want {
-            self.remove_tray_button();
-            return;
-        }
-        let Some(tm) = tm else {
-            return;
-        };
-        let Ok(mgr) = tm.cast::<ITfLangBarItemMgr>() else {
-            return;
-        };
-        let b: ITfLangBarItemButton = ModeButton::new(self.to_interface()).into();
-        let Some(item) = langbar::as_item(&b) else {
-            return;
-        };
-        // SAFETY: plain COM call; no state borrow is held.
-        if unsafe { mgr.AddItem(&item) }.is_ok() {
-            if let Ok(mut s) = self.state.try_borrow_mut() {
-                s.mode_button = Some(b);
-                return;
-            }
-            // SAFETY: as above.
-            let _ = unsafe { mgr.RemoveItem(&item) };
-        }
-        if let Ok(obj) = b.cast_object_ref::<ModeButton>() {
-            obj.detach();
-        }
-    }
-
-    fn remove_tray_button(&self) {
-        let (button, tm) = {
-            let Ok(mut s) = self.state.try_borrow_mut() else {
-                return;
-            };
-            (s.mode_button.take(), s.thread_mgr.clone())
-        };
-        let Some(button) = button else {
-            return;
-        };
-        if let Ok(b) = button.cast_object_ref::<ModeButton>() {
-            b.detach();
-        }
-        if let (Some(tm), Some(item)) = (tm, langbar::as_item(&button)) {
-            if let Ok(mgr) = tm.cast::<ITfLangBarItemMgr>() {
-                // SAFETY: plain COM call; no state borrow is held.
-                let _ = unsafe { mgr.RemoveItem(&item) };
-            }
-        }
-    }
-
-    fn refresh_tray(&self) {
-        let button = self
-            .state
-            .try_borrow()
-            .ok()
-            .and_then(|s| s.mode_button.clone());
-        if let Some(b) = button {
-            if let Ok(obj) = b.cast_object_ref::<ModeButton>() {
-                obj.refresh();
-            }
-        }
-    }
-
     fn drop_anchor(&self) {
         if let Ok(mut s) = self.state.try_borrow_mut() {
             s.anchor = None;
@@ -1264,11 +1273,14 @@ impl TextService_Impl {
             return (PASS, Key::Other);
         }
         self.drop_dead_state(ctx);
-        let Ok((composing, tid, settings)) = self
-            .state
-            .try_borrow()
-            .map(|s| (s.composing(), s.client_id, s.settings.clone()))
-        else {
+        let Ok((composing, tid, settings)) = self.state.try_borrow_mut().map(|mut s| {
+            // At word start pick up a settings change (the layout test window or another app
+            // may have written it), before this key is translated.
+            if !s.composing() {
+                reload_settings(&mut s);
+            }
+            (s.composing(), s.client_id, s.settings.clone())
+        }) else {
             return (PASS, Key::Other);
         };
         let mut mode = evaluate_context_mode(ctx);
@@ -1342,7 +1354,6 @@ impl TextService_Impl {
             }
             s.settings_mtime = s.settings.save();
         }
-        self.refresh_tray();
         if composing {
             self.show_popup();
         }
@@ -1537,26 +1548,20 @@ impl TextService_Impl {
     }
 
     fn push_char(&self, ctx: &ITfContext, c: char, numpad: bool) {
-        // At word start, pick up settings changes and detect letter-mode (1-2 Latin chars
-        // touching an Arabic word).
-        let mut tray_changed = false;
+        // At word start, detect letter-mode (1-2 Latin chars touching an Arabic word).
+        // (Settings are reloaded in `decide`, before the key is translated.)
         let mut letter_mode = false;
         let mut letter_pos = 1;
         let was_empty = self.state.try_borrow().is_ok_and(|s| s.list.is_empty());
-        if was_empty {
-            if let Ok(mut s) = self.state.try_borrow_mut() {
-                tray_changed = reload_settings(&mut s);
-            }
-            if t3a_engine::normalize::is_token_char(c) || c.is_ascii_digit() {
-                let touching = self.touching_arabic(ctx);
-                let joiner = self
-                    .state
-                    .try_borrow()
-                    .is_ok_and(|s| s.joiner_end.is_some());
-                if !joiner {
-                    letter_mode = touching.is_some();
-                    letter_pos = touching.unwrap_or(1);
-                }
+        if was_empty && (t3a_engine::normalize::is_token_char(c) || c.is_ascii_digit()) {
+            let touching = self.touching_arabic(ctx);
+            let joiner = self
+                .state
+                .try_borrow()
+                .is_ok_and(|s| s.joiner_end.is_some());
+            if !joiner {
+                letter_mode = touching.is_some();
+                letter_pos = touching.unwrap_or(1);
             }
         }
         let op = {
@@ -1591,9 +1596,6 @@ impl TextService_Impl {
                 _ => None,
             }
         };
-        if tray_changed {
-            self.sync_tray();
-        }
         if let Some(op) = op {
             self.run(ctx, op);
         }
@@ -1818,6 +1820,8 @@ impl TextService_Impl {
             return;
         }
         if ev == PopupEvent::Settings {
+            // The gear tab in the candidate list's header opens the Kanmli menu.
+            self.show_kanmli_menu();
             return;
         }
         let Some(ctx) = self.state.try_borrow().ok().and_then(|s| s.context.clone()) else {

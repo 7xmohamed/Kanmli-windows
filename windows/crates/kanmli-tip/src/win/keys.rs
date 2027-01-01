@@ -164,7 +164,15 @@ fn fr_fallback(scan: u32, shift: bool, caps: bool) -> Option<char> {
     table_char(&FR_AZERTY, scan, shift, caps)
 }
 
-/// First loaded Latin HKL, and whether it is French. `None` ⇒ built-in table.
+/// True for the French (France) AZERTY layout: its keyboard layout id (the HKL's high word) is
+/// 0x040C. The layout's *language* must not decide this: French is also used with QWERTY layouts
+/// (Canadian French) and QWERTZ (Switzerland), which keep their own keys.
+fn is_french_azerty(klid_word: u16) -> bool {
+    (klid_word & 0x3FF) == LANG_FRENCH
+}
+
+/// First loaded Latin HKL, and whether it is the French (France) AZERTY layout. `None` ⇒ built-in
+/// table.
 fn latin_layout() -> Option<(HKL, bool)> {
     let mut list = [HKL::default(); 32];
     // SAFETY: the slice is a valid writable buffer.
@@ -177,10 +185,26 @@ fn latin_layout() -> Option<(HKL, bool)> {
             !matches!(primary, LANG_ARABIC | LANG_HEBREW | LANG_URDU | LANG_FARSI)
         })
         .map(|hkl| {
-            let primary = (hkl.0 as usize as u16) & 0x3FF;
             let klid = (hkl.0 as usize >> 16) as u16;
-            (hkl, primary == LANG_FRENCH || (klid & 0x3FF) == LANG_FRENCH)
+            (hkl, is_french_azerty(klid))
         })
+}
+
+/// The Latin layout `Follow` currently picks, for the menu ("French (AZERTY)", "US (QWERTY)",
+/// "your Windows layout").
+pub fn follow_hint() -> String {
+    match latin_layout() {
+        Some((_, true)) => "French (AZERTY)".into(),
+        Some((hkl, false)) => {
+            let klid = ((hkl.0 as usize >> 16) as u16) & 0x3FF;
+            if klid == 0x09 {
+                "US (QWERTY)".into()
+            } else {
+                "your Windows layout".into()
+            }
+        }
+        None => "US (QWERTY)".into(),
+    }
 }
 
 /// True when the AZERTY digit-row option should apply (French letters explicitly, or Follow and
@@ -365,6 +389,14 @@ mod tests {
         assert_eq!(fr_fallback(0x03, false, false), Some('é'));
         assert_eq!(fr_fallback(0x03, true, false), Some('2'));
         assert_eq!(fr_fallback(0x05, false, false), Some('\''));
+    }
+
+    #[test]
+    fn french_azerty_is_decided_by_layout_not_language() {
+        assert!(is_french_azerty(0x040C)); // French (France) AZERTY
+        assert!(!is_french_azerty(0x0409)); // US QWERTY
+        assert!(!is_french_azerty(0x1009)); // QWERTY under a French-speaking language (e.g. Canada)
+        assert!(!is_french_azerty(0x0807)); // Swiss German QWERTZ
     }
 
     #[test]
