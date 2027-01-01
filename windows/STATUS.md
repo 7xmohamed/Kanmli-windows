@@ -1,7 +1,7 @@
 # Kanmli Windows - status
 
-Updated: 2027-01-01 (Kanmli 0.6.0 in progress: one taskbar indicator, explicit keyboard layout choice and
-layout test window).
+Updated: 2027-01-01 (Kanmli 0.6.0, CI run 53179475853 green: one taskbar indicator, explicit keyboard
+layout choice and layout test window).
 
 ## Done
 
@@ -52,12 +52,18 @@ layout test window).
 
 - v0.5.0 / v0.5.1 CI runs were green for fmt, clippy, tests, harness, MSI validation and the
   regsvr32 smoke test (details in earlier commits/releases).
-- v0.6.0: pending push and CI run. Local checks (stable toolchain, temp target dir): `cargo fmt`,
-  `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` green; local
-  harness run (RichEdit, in-process) passed with `KANMLI_HARNESS_LETTERS=us`, `french` and
-  `follow` on an AZERTY PC: no taskbar mode icon, gear menu entries, all typing scenarios; the
+- v0.6.0 (run 53179475853, windows-latest): `cargo fmt --check`, clippy `-D warnings`, tests green;
+  TSF host harness passed twice (automatic layout and explicit `us`), `0 scenario(s) failed` each
+  time: PASS no taskbar mode icon, PASS gear tab opens the Kanmli menu (Dialect 7, Letters 3, digit
+  row, learning, layout test, About; no "Hide this icon"), PASS popup owner/follow, all typing
+  scenarios; MSI validation `All MSI checks passed` including KanmliLayoutDlg, layout radios
+  (french/us/follow), default `follow`, SetLetters (`--set-letters`), LaunchLayoutTest
+  (`--layout-test`), Start Menu layout test shortcut, payload and model SHA-256; regsvr32
+  register/unregister smoke test green; `Kanmli-MSI` artifact uploaded.
+- Local checks (stable toolchain, temp target dir): same fmt/clippy/tests; local harness (RichEdit,
+  in-process) passed with `KANMLI_HARNESS_LETTERS=us`, `french` and `follow` on an AZERTY PC; the
   hotkey helper's `--set-letters us/follow/bogus` and `--layout-test` window Save button were
-  exercised locally in a temp `%LOCALAPPDATA%` sandbox.
+  exercised locally in a temp `%LOCALAPPDATA%` sandbox (Save wrote `letters = us` and closed cleanly).
 
 ## Untested (needs a human on real Windows)
 
@@ -93,7 +99,7 @@ French France AZERTY, and by an explicit layout choice + test window.
 
 ## Release
 
-- **v0.5.0 / v0.5.1**: <https://github.com/7xmohamed/Kanmli-windows/releases>
+- **v0.5.0 / v0.5.1 / v0.6.0**: <https://github.com/7xmohamed/Kanmli-windows/releases>
 - The `publish-release` CI job attaches the build's MSI to the release tagged `v<version>`
   whenever the workflow is run by hand with **Attach the MSI to the GitHub release** checked.
 
